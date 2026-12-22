@@ -24,6 +24,7 @@ graphify-out/
 !.claude/commands/
 !.claude/skills/
 !.claude/hooks/
+!.claude/rules/
 !.claude/settings.json
 .env
 *.log
