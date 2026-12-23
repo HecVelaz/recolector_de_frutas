@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
-from collection_mission import (FLOOR_SCALE, FLOOR_Z, RECOLECTOR_REACH_MM, RECOLECTOR_STOP_RADIUS_MM, REACH_MM, GRASP_RAISE_MM, ROW_SPACING_MM, LEMON_STOP_MM, STOP_RADIUS_MM, REVERSE_M_S, CollectionMission, home_steps,
+from collection_mission import (grip_checks, FLOOR_SCALE, FLOOR_Z, RECOLECTOR_REACH_MM, RECOLECTOR_STOP_RADIUS_MM, REACH_MM, GRASP_RAISE_MM, ROW_SPACING_MM, LEMON_STOP_MM, STOP_RADIUS_MM, REVERSE_M_S, CollectionMission, home_steps,
                                 make_lemon_origin, stopped_near)
 import collection_mission as _mission
 AROUND_DEFAULT = (_mission.AROUND_STOP_RADIUS_MM, _mission.AROUND_REACH_MM)   # antes de los patch de setUp
@@ -589,6 +589,54 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(planned), 2)
         self.assertIn('0 de 1', self.mission.status['message'])
         self.assertIn('sigue en el árbol después de 2 intentos', self.mission.status['message'])
+
+    async def recolector_with_picks(self, outcomes, misses=0):
+        """23/12: pick_here simulado: cada resultado es un texto (falló / se soltó) o None (el agarre de siempre)."""
+        slow, original = [], self.mission.pick_here
+
+        async def pick(owner, grasp, lemon, results):
+            slow.append(self.mission.slow_entry)
+            text = outcomes.pop(0) if outcomes else None
+            if text and text.startswith('falló'):
+                results.append((lemon, text))
+                return 0
+            picked = await original(owner, grasp, lemon, results)
+            if text:
+                results[-1] = (lemon, text)
+            return picked
+
+        a = (-520., 195., 140.)
+        await self.recolector_run([[[a]] * 3], count=1, misses=misses, extra=(
+            patch.object(self.mission, 'pick_here', side_effect=pick),))
+        return slow, self.mission.status['message']
+
+    async def test_only_the_retry_after_an_empty_grip_enters_slower(self):
+        slow, message = await self.recolector_with_picks(['falló: no agarró (pinza a 0.0 A)'])
+        self.assertEqual(slow, [False, True], message)
+        self.assertIn('1 de 1', message)
+        self.assertFalse(self.mission.slow_entry)
+
+    async def test_an_arm_cut_retries_at_the_usual_speed(self):
+        slow, message = await self.recolector_with_picks(['falló: sin cuentas'])
+        self.assertEqual(slow, [False, False], message)
+
+    async def test_two_empty_grips_do_not_try_a_third_time(self):
+        slow, message = await self.recolector_with_picks(['falló: no agarró (pinza a 0.0 A)'] * 2)
+        self.assertEqual(slow, [False, True], message)
+        self.assertIn('0 de 1', message)
+
+    async def test_a_lemon_lost_on_the_way_is_counted_with_a_warning_and_not_retried(self):
+        slow, message = await self.recolector_with_picks(['hecho, pero se soltó antes de abrir (pinza a 0.2 A): mirar la canasta'])
+        self.assertEqual(len(slow), 1, message)
+        self.assertIn('1 de 1', message)   # 22/12 21:22: cayó adentro
+        self.assertIn('mirar la canasta', message)
+        self.assertNotIn('verificado', message)
+
+    async def test_a_lemon_lost_but_still_on_the_tree_is_tried_again(self):
+        slow, message = await self.recolector_with_picks(['hecho, pero se soltó antes de abrir (pinza a 0.2 A): mirar la canasta'],
+                                                         misses=1)
+        self.assertEqual(slow, [False, False], message)
+        self.assertIn('1 de 1', message)
 
     async def test_a_failed_pick_goes_on_with_the_next_lemon(self):
         # 25/11: con la pinza vacía, al reposo (no a la canasta); si el primer intento corta, prueba de nuevo y sigue
@@ -1368,6 +1416,57 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
             await self.grasp_with_marker((40., 0., 0.), 'corregir')
         self.assertEqual([c for c in self.control.arm.sent if c.startswith(('mvp', 'pz'))], ['mvp 20.00 20.00 80.00'])
 
+    async def pick_with_current(self, *amps):
+        """23/12: un agarre con `amps` en cada control (al salir del árbol, antes de soltar); None = sin ia."""
+        readings, original_grip = list(amps), self.mission.grip
+        current = [None]
+
+        async def grip(owner, when):
+            current[0] = readings.pop(0)
+            return await original_grip(owner, when)
+
+        def state():
+            text = 'q={},{},{};e=3,3,3;c=111;pz=500'.format(*self.angles)
+            return {'arm_state': text + ('' if current[0] is None else f';ia={current[0]:.2f}'), 'sources': []}
+        self.control.snapshot.side_effect = state
+        plan = [('servo', 'pz a'), ('entrar de frente', [(20, 30, 60)]), ('servo', 'pz 1200'), ('tirar', [(20, 28, 62)]),
+                ('salir de frente', [(20, 25, 70)]), ('servo', 'mn 0'), ('a la canasta', [(90, 8, 84)]), ('servo', 'pz a')]
+        results = []
+        with (patch.object(self.mission, 'grasp_plan', new=AsyncMock(return_value=(plan, []))),
+              patch.object(self.mission, 'grip', new=grip),
+              patch.object(self.mission, 'arm_to_rest', new=AsyncMock(return_value=True)) as rest):
+            picked = await self.mission.pick_here('o', self.original, (-520., 195., 140.), results)
+        self.assertEqual(readings, [])
+        return picked, results[0][1], self.control.arm.sent, rest.await_count
+
+    async def test_an_empty_gripper_opens_and_goes_to_rest_instead_of_the_basket(self):
+        picked, result, sent, rests = await self.pick_with_current(0.02)
+        self.assertEqual((picked, rests, sent[-1]), (0, 1, 'pz a'))
+        self.assertTrue(result.startswith('falló: no agarró'), result)
+        self.assertNotIn('mv 90.00 8.00 84.00', sent)
+
+    async def test_a_held_or_doubtful_lemon_goes_to_the_basket(self):
+        # 1,0-1,5 A, sin dato o fuera de escala: como antes, decide la visión
+        for amps in ((2.25, 1.84), (1.2, 1.2), (None, None), (18.35, 18.35)):
+            with self.subTest(amps=amps):
+                self.control.arm, self.angles[:] = FakeArm(angles=self.angles), [3., 5.7, 63.4]
+                picked, result, sent, rests = await self.pick_with_current(*amps)
+                self.assertEqual((picked, result, rests), (1, 'hecho', 0))
+                self.assertEqual(sent[-2:], ['mv 90.00 8.00 84.00', 'pz a'])
+
+    async def test_a_lemon_lost_before_the_basket_is_reported(self):
+        picked, result, sent, _ = await self.pick_with_current(2.3, 0.2)
+        self.assertEqual((picked, sent[-1]), (1, 'pz a'))
+        self.assertTrue(result.startswith('hecho, pero se soltó'), result)
+
+    async def test_the_slow_entry_only_slows_the_last_stretch_and_restores_the_speed(self):
+        self.mission.slow_entry = True
+        self.original.VEL_TRAMO = {'entrar de frente': 'vel 0.25 4 0.5'}
+        self.original.DE_PASO = {'entrar de frente': (True, True)}
+        await self.mission.run_task('mision', self.original, [('entrar de frente', [(20, 20, 80), (20, 30, 60)])])
+        self.assertEqual(self.control.arm.sent, ['vel 0.25 4 0.5', 'mvp 20.00 20.00 80.00', 'vel 0.2 4 0.5',
+                                                 'mvp 20.00 30.00 60.00', 'vel 1 4 0.5'])
+
     async def test_a_move_waits_for_the_previous_one_and_a_firmware_detour_is_stopped(self):
         # 30/11, Rodear árbol parada 4: el firmware se desvió ("El camino recto sale"), el vel siguiente lo cortó
         # ("comando") y ese aviso llegó como respuesta del mv de la recuperación
@@ -1583,6 +1682,9 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
         punta = importlib.import_module('punta')
         plan, reasons = punta.planear_agarre_tol(punta.REPOSO, punta.TAREA_A, True)
         self.assertIsNotNone(plan, reasons)
+        out, drop = grip_checks(plan)   # 23/12: los dos controles de corriente caen donde tienen que caer
+        self.assertEqual([plan[out - 2][0], plan[out - 1], plan[drop]], ['salir de frente', ('servo', 'mn 0'), ('servo', 'pz a')])
+        self.assertLess(out, drop)
         await self.mission.run_task('mision', punta, plan)
         sent = self.control.arm.sent
         for command in sent:

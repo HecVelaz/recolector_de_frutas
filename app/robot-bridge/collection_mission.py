@@ -29,6 +29,15 @@ from vision_3d import with_displacement
 
 MAX_LEMONS = 5
 PICK_TRIES = 2          # 25/11: agarres por limón (un corte del brazo o el limón todavía en el árbol)
+# 23/12, usuario: ¿agarró?, con la corriente del servo de la pinza (ia de /brazo/estado, con MV_POR_A 66: si se corrige la
+# escala, recalcular). 12 cierres del 22 y 23/12: con limón, desde 1,2 s después de cerrar, ninguna muestra < 1,5 A (media
+# de 1 s >= 1,84 en el traslado); vacía, ~0 A. El pico del servo dura < 1,2 s y se mide ~8 s después. En el medio, sin
+# dato o fuera de escala (saltó a 15-25 A): None, decide la visión. Puede ser una rama: la visión verifica igual
+GRIP_YES_A, GRIP_NO_A, GRIP_MAX_A, GRIP_SAMPLES = 1.5, 1., 6., 5
+NO_GRIP = 'falló: no agarró'
+# Se cuenta igual: el 22/12 21:22 la corriente se cortó 5° antes de la canasta y el limón cayó adentro (usuario)
+LOST_GRIP = 'hecho, pero se soltó antes de abrir'
+SLOW_ENTRY = 'vel 0.2 4 0.5'   # último tramo de la entrada después de «no agarró»: el mínimo del firmware (normal 0,25)
 MEASURE_SECONDS = 8.     # 21/11: 5 -> 8 s (con el v4 y la disparidad a ~1-2 Hz llegan menos posiciones)
 ARM_STILL_WAIT_S = 3.   # 30/11: espera a que el brazo esté quieto antes de otro movimiento
 MV_TIMEOUT = 90.         # TIMEOUT_MV de recolectar.py
@@ -263,6 +272,7 @@ class CollectionMission:
         self.status = {'state': 'INACTIVO', 'message': 'Sin recolección en curso.'}
         self._planners = None
         self.gripper_marker = None   # GripperMarker, lo pone bridge.py
+        self.slow_entry = False   # el próximo agarre, con el último tramo de la entrada a SLOW_ENTRY
         # Visión a pedido (21/11): la app la pide mientras está en Recolector, Recolección o en la pestaña Visión;
         # sin pedido (ni misión activa) se pausa. vision_hold: pausada a propósito (cosecha del modo Recolector).
         self.vision_demand_until = monotonic() + VISION_DEMAND_S   # al arrancar, la dejada por arrancar_pi.sh
@@ -801,6 +811,7 @@ class CollectionMission:
         remaining = [arm_to_world(lemon, start) for lemon in targets]
         tries = [0] * len(remaining)
         moved = [0] * len(remaining)   # 2/12: reubicaciones extra después de medir (RELOCATE_AGAIN)
+        empty = [False] * len(remaining)   # 23/12: el último intento cerró vacío (corriente): entrar más lento
         # 25/11, usuario: "hecho" no aseguraba que el limón quedó en la pinza. Después de cada agarre se mide otra vez
         # ese limón (el brazo en la canasta, fuera de la vista): si sigue en el árbol, otro intento (PICK_TRIES en total)
         verify = None
@@ -838,7 +849,7 @@ class CollectionMission:
                         self.obstacles.append(blocked.point)
                         results.append((here[index], f'salteado: {blocked} al reubicarse'))
                         remaining.pop(index)
-                        tries.pop(index), moved.pop(index)   # 28/11 (Codex): decía retried (NameError cortaba la misión)
+                        tries.pop(index), moved.pop(index), empty.pop(index)   # 28/11 (Codex): decía retried (NameError cortaba la misión)
                         continue
                     await self.settle(owner, 1.)
             self.stage = 'medición'
@@ -866,12 +877,13 @@ class CollectionMission:
                 remaining[index] = remaining[index][:3] + (False,)   # el que se ve es otro (como punta.cosechar)
             if not remaining[index][3]:   # 25/11, usuario: si no se ve (se movió o cayó), no se agarra
                 if verify is not None:   # ya no está en el árbol: lo arrancó
-                    results[-1] = (results[-1][0], results[-1][1] + (' (verificado'
-                                   + (', al 2.º intento)' if tries[index] > 1 else ')')))
+                    if not results[-1][1].startswith(LOST_GRIP):   # 23/12: ese pudo caer afuera
+                        results[-1] = (results[-1][0], results[-1][1] + (' (verificado'
+                                       + (', al 2.º intento)' if tries[index] > 1 else ')')))
                 else:
                     results.append((lemon, 'salteado: no se vio al medir (se movió, se cayó o quedó tapado)'))
                 remaining.pop(index)
-                tries.pop(index), moved.pop(index)
+                tries.pop(index), moved.pop(index), empty.pop(index)
                 self.zone, verify = None, None
                 continue
             # 2/12 (Recolector en el robot): reubicado para 55 cm, al medir quedó a 51 (giro y odometría) y entró de
@@ -887,7 +899,7 @@ class CollectionMission:
                     lemon, world_to_arm((*trunk_world, 0.), self.zone)):   # 2/12 noche: con el punto de agarre
                 results.append((lemon, 'salteado: del otro lado del tronco'))
                 remaining.pop(index)
-                tries.pop(index), moved.pop(index)
+                tries.pop(index), moved.pop(index), empty.pop(index)
                 self.zone = None
                 continue
             if verify is not None:   # sigue en el árbol: no quedó en la pinza
@@ -896,7 +908,7 @@ class CollectionMission:
                 if tries[index] >= PICK_TRIES:
                     results[-1] = (results[-1][0], f'falló: sigue en el árbol después de {tries[index]} intentos')
                     remaining.pop(index)
-                    tries.pop(index), moved.pop(index)
+                    tries.pop(index), moved.pop(index), empty.pop(index)
                     self.zone = None
                     continue
                 results.pop()
@@ -906,13 +918,18 @@ class CollectionMission:
             if reason:   # 1/12, usuario: con la medición final, justo antes del agarre; mejor saltearlo que un agarre dudoso
                 results.append((lemon, f'salteado: {reason}'))
                 remaining.pop(index)
-                tries.pop(index), moved.pop(index)
+                tries.pop(index), moved.pop(index), empty.pop(index)
                 self.zone = None
                 continue
             self.stage = 'cosecha'
             tries[index] += 1
             picked_at = lemon[:3]
-            picked = await self.pick_here(owner, grasp, lemon[:3], results)
+            self.slow_entry = empty[index]
+            try:
+                picked = await self.pick_here(owner, grasp, lemon[:3], results)
+            finally:
+                self.slow_entry = False
+            empty[index] = results[-1][1].startswith(NO_GRIP)
             done += picked
             self.zone = None
             if picked:
@@ -925,7 +942,7 @@ class CollectionMission:
                 self.run_until += 150.
                 continue
             remaining.pop(index)
-            tries.pop(index), moved.pop(index)
+            tries.pop(index), moved.pop(index), empty.pop(index)
         return done
 
     async def go_to_stop(self, owner, navigation, trunk_world, heading, stop, label, ccw=True):
@@ -1249,7 +1266,9 @@ class CollectionMission:
                            'con plan de agarre')
 
     async def pick_here(self, owner, grasp, lemon, results):
-        """Modo Recolector: cosechar `lemon` sin mover la base (brazo desde donde está). 1 si quedó en la canasta."""
+        """Modo Recolector: cosechar `lemon` sin mover la base (brazo desde donde está). 1 si terminó en la canasta (con
+        LOST_GRIP en results si la pinza llegó vacía: se cuenta y se avisa). Con la corriente: vacía al salir del árbol, no
+        va a la canasta: abre y al reposo."""
         s = arm_angles(self.control.snapshot().get('arm_state'))
         before = []
         if s[0] > IN_BASKET_Q1:   # en la canasta: primero de paso a DESPLEGAR
@@ -1263,13 +1282,43 @@ class CollectionMission:
             results.append((lemon, 'sin plan: ' + '; '.join(reasons or [])[:80]))
             return 0
         try:
-            await self.run_task(owner, grasp, before + plan)
+            out, drop = grip_checks(plan)
+            await self.run_task(owner, grasp, before + plan[:out])
+            if out < drop:
+                held, amps = await self.grip(owner, 'al salir del árbol')
+                if held is False:
+                    self.update('INTERVINIENDO', f'La pinza cerró vacía ({amps:.1f} A): la abro y no voy a la canasta')
+                    await self.arm_instruction(owner, 'pz a', 'servo_ready', 8.)
+                    await self.settle(owner, .4)   # que recover la vea abierta: al reposo
+                    raise ArmRejected(f'no agarró (pinza a {amps:.1f} A)')
+                await self.run_task(owner, grasp, plan[out:drop])
+                held, amps = await self.grip(owner, 'antes de soltar')
+                await self.run_task(owner, grasp, plan[drop:])
+                if held is False:
+                    results.append((lemon, f'{LOST_GRIP} (pinza a {amps:.1f} A): mirar la canasta'))
+                    return 1
         except ArmRejected as error:
             results.append((lemon, f'falló: {error}'))
             await self.recover(owner, grasp)
             return 0
         results.append((lemon, 'hecho'))
         return 1
+
+    async def grip(self, owner, when):
+        """(True agarró / False vacía / None dudoso, amperes o None): media de GRIP_SAMPLES estados de la pinza."""
+        samples = []
+        for _ in range(GRIP_SAMPLES):
+            self.cycle(owner)
+            samples.append(grip_amps(self.control.snapshot().get('arm_state')))
+            await asyncio.sleep(.1)
+        if any(a is None or abs(a) > GRIP_MAX_A for a in samples):
+            held = amps = None
+        else:
+            amps = sum(samples) / len(samples)
+            held = True if amps > GRIP_YES_A else False if amps < GRIP_NO_A else None
+        print(f"[pinza {when}: {'sin dato' if amps is None else f'{amps:.2f} A'}, "
+              f"{ {True: 'agarró', False: 'vacía', None: 'dudoso'}[held]}]", flush=True)
+        return held, amps
 
     async def reposition(self, owner, navigation, original, target, to_basket, start=None,
                          stop_radius=STOP_RADIUS_MM, reach=None):
@@ -1713,6 +1762,10 @@ class CollectionMission:
                         shift = await self.check_marker(owner, original)
                         if shift is not None:
                             q = self.shifted(original, q, shift, required=True)
+                        if self.slow_entry:
+                            loaded = True   # que el finally vuelva a VEL_NORMAL
+                            self.control.arm.send(SLOW_ENTRY)
+                            await self.settle(owner, .2)
                     elif name == 'tirar' and shift is not None:
                         q = self.shifted(original, q, shift)
                     await self.move(owner, q, passing and (index < len(part) - 1 or last_passing))
@@ -2058,6 +2111,27 @@ def arm_firm(state):
         return all(e.strip() in ('3', '4') for e in state.split('e=', 1)[1].split(';')[0].split(','))
     except (AttributeError, IndexError):
         return False
+
+
+def grip_amps(state):
+    """La corriente de la pinza (A), "ia=" de /brazo/estado, o None si no viene (sin el cero del sensor)."""
+    try:
+        amps = float(state.split('ia=', 1)[1].split(';')[0])
+    except (AttributeError, IndexError, ValueError):
+        return None
+    return amps if math.isfinite(amps) else None
+
+
+def grip_checks(plan):
+    """Dónde partir el plan de punta para medir la corriente: (después de «salir de frente» y de enderezar la muñeca,
+    antes de abrir en la canasta). Sin esos tramos, (len, len): no se mide."""
+    names = [name for name, _ in plan]
+    if 'salir de frente' not in names or plan[-1] != ('servo', 'pz a'):
+        return len(plan), len(plan)
+    out = names.index('salir de frente') + 1
+    if plan[out] == ('servo', 'mn 0'):
+        out += 1
+    return (out, len(plan) - 1) if out < len(plan) - 1 else (len(plan), len(plan))
 
 
 def arm_angles(state):
