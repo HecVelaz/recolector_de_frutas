@@ -5,10 +5,14 @@ paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.
 
 ## 0. Primero: afirmar lo del 22/12
 1. **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres más, con 2-3 limones a distintas alturas.
-2. **Zona segura** nueva en el robot desde el 23/12 (49-62 cm, 8-43°, 36-56 cm; solo Rodear árbol e Hilera). Falta: **2-3 agarres reales mirando si
-   la pinza cierra a la derecha del limón**: si es así, `izquierda` +1,5 cm en `ajuste_agarre.json` (−6,4 → ~+9 mm). **No copiar el resultado de `fin`.**
-   - **Distancia falsa de la visión** (bitácora del 23/12): A) en `localizar.py`, el grupo elegido con ≥ 1/3 de los puntos del más grande (probado en una
-     copia, sin aplicar); B) comparar la caja del limón entre las dos imágenes: antes, guardar pares de imágenes de un caso.
+2. **SIGUIENTE PASO: filtro A de la distancia falsa** (bitácora del 23/12). En `vision_estereo`, `localizar.py`: el grupo elegido tiene que tener al
+   menos **1/3 de los puntos del grupo más grande** (hoy gana el más cercano con ≥ 15). Listo en
+   `docs/diagnosticos/filtro_a_localizar_20261223.patch`: 14 pruebas viejas y 2 nuevas OK en una copia; **falta probarlo con imágenes reales**.
+   Pasos: `git apply`, pruebas, copiar a la Pi y compilar `yolo_ros`, y mirar en el log que un limón quieto no salte de distancia.
+   - Después, falla B (el limón entero corrido ~7 cm): guardar pares de imágenes y comparar la caja del limón entre las dos.
+   - Corrección del ajuste fino: **no se toca** (2 de 2 centrados el 23/12). No copiar el resultado de `fin`.
+   - Zona segura nueva (49-62 cm, 8-43°, 36-56 cm) en el robot: se prueba con Rodear árbol (paso 3).
+   - `ia` saltó a 15-25 A con la pinza abierta justo antes de un corte de la S3 (23/12, 13:41): ver si se repite.
    - Medir del piso a la tapa de la caja: el programa supone 25,5 cm y la cinta sugiere ~29 (`ALT_A` y `FLOOR_Z`).
    - «Brazo al reposo» con la visión prendida a mano se corta: apagarla antes (`parar_vision.sh`).
 3. **Rodear árbol** y después **Hilera** con el brazo nuevo, en el piso, con espacio (después de la zona).

@@ -402,3 +402,9 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
     al grupo ≥ 1/3 de los puntos del más grande pasa las 14 pruebas viejas y 2 nuevas (la de hoy y la de hojas detrás del 26/11).
   - **B, el limón entero corrido:** ~61,3 cm con ~1100 px durante 100 s; la pinza y la cinta dan ~68,7. Un solo caso. Contar puntos no lo detecta;
     idea: comparar la caja entera del limón entre las dos imágenes. Faltan imágenes de un caso así para probarlo.
+- **Agarres reales con el Recolector: 2 de 2, la pinza cerró centrada** (usuario). La corrección del ajuste fino **no se cambia**. 13:32, limón a 59 cm de J1
+  y 37 cm de alto (visión), marca 4,5 mm, verificado en la canasta. 13:39, 57 cm y 45 cm, marca 1,7 mm; se reubicó solo (6° y 6 cm atrás).
+  - La segunda tarea se cortó después de soltar el limón, al volver al reposo: `RANGE_FRONT_TOO_OLD` (datos de la base vencidos). «Brazo al reposo»
+    lo terminó bien a las 13:42. Antes, a las 13:39:17, otro inicio se cortó con "dejó de confirmar que el mando está disponible".
+  - En el último medio segundo antes de ese corte, `ia` saltó de 0,2 a 15-25 A con la pinza abierta. Sin explicar (escala sin calibrar).
+- **Filtro A guardado, sin aplicar:** `docs/diagnosticos/filtro_a_localizar_20261223.patch` (cambio y 2 pruebas para `vision_estereo`): 16 OK en una copia.
