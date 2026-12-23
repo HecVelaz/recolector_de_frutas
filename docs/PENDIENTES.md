@@ -5,10 +5,10 @@ paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.
 
 ## 0. Primero: afirmar lo del 22/12
 1. **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres más, con 2-3 limones a distintas alturas.
-2. **Zona segura** (rama `zona-segura-brazo-nuevo`, bitácora del 23/12): 49-62 cm, 8-43°, 36-56 cm, aplicada en la rama. Los 7 puntos del ajuste
-   fino dieron CONSTANTE. Falta: merge y `/pi-sync` (preguntar), y **2-3 agarres reales mirando si la pinza cierra a la derecha del limón**: si es
-   así, `izquierda` +1,5 cm en `ajuste_agarre.json` (−6,4 → ~+9 mm). **No copiar el resultado de `fin`.**
-   - **Distancia falsa de la visión** (salta 7-14 cm con el limón quieto): ver cómo detectarla antes de agarrar.
+2. **Zona segura** nueva en el robot desde el 23/12 (49-62 cm, 8-43°, 36-56 cm; solo Rodear árbol e Hilera). Falta: **2-3 agarres reales mirando si
+   la pinza cierra a la derecha del limón**: si es así, `izquierda` +1,5 cm en `ajuste_agarre.json` (−6,4 → ~+9 mm). **No copiar el resultado de `fin`.**
+   - **Distancia falsa de la visión** (bitácora del 23/12): A) en `localizar.py`, el grupo elegido con ≥ 1/3 de los puntos del más grande (probado en una
+     copia, sin aplicar); B) comparar la caja del limón entre las dos imágenes: antes, guardar pares de imágenes de un caso.
    - Medir del piso a la tapa de la caja: el programa supone 25,5 cm y la cinta sugiere ~29 (`ALT_A` y `FLOOR_Z`).
    - «Brazo al reposo» con la visión prendida a mano se corta: apagarla antes (`parar_vision.sh`).
 3. **Rodear árbol** y después **Hilera** con el brazo nuevo, en el piso, con espacio (después de la zona).

@@ -393,3 +393,12 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
 - Marca de la pinza contra los encoders: 2,9 mm en reposo y 5,3 mm a media sesión. Ni las cámaras ni el cero de J1 se corrieron.
 - **«Brazo al reposo» cortado 3 veces** ("Se interrumpió el control de la recolección"), con la visión prendida a mano y carga 7 en la Pi. Los avisos del
   celular llegaban bien: el lazo del puente se atrasó más de 0,22 s. Se indicó apagar antes la visión; causa probable, sin confirmar.
+- **Zona nueva en el robot (13:20):** rama unida a `main`, suite 187 OK, `/verificar-robot` sin fallas de código, `/pi-sync` y `collection_mission.py` copiado a
+  `~/arturito-bridge-0.9.0` (respaldo `.antes_20261223_zona`); puente reiniciado con el brazo en reposo. **La zona segura solo rige en Rodear árbol e
+  Hilera:** el Recolector no la mira (`zone_reason(view) if around`), usa la parada de 53-58 cm.
+- **Distancia falsa, dos fallas** (registros de `localizador_node` de hoy, 1558 líneas, una por segundo):
+  - **A, grupo chico adelante:** `localizar.posicion` elige el grupo más cercano con ≥ 15 puntos. 86 de 198 lecturas a 46 cm con 15-62 px, contra 110 a
+    60 cm con 1500-2060; y más de un minuto seguido a 58,6 con ~90 px (el limón, a 73). Estable: pasa los controles de la misión. En una copia, pedir
+    al grupo ≥ 1/3 de los puntos del más grande pasa las 14 pruebas viejas y 2 nuevas (la de hoy y la de hojas detrás del 26/11).
+  - **B, el limón entero corrido:** ~61,3 cm con ~1100 px durante 100 s; la pinza y la cinta dan ~68,7. Un solo caso. Contar puntos no lo detecta;
+    idea: comparar la caja entera del limón entre las dos imágenes. Faltan imágenes de un caso así para probarlo.

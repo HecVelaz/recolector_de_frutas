@@ -1,4 +1,4 @@
-# Estado actual (al 2026-12-22)
+# Estado actual (al 2026-12-23)
 Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación final **recalendarizada, fecha a confirmar** (16/12).
 ## Avance
 - **22/12: el Recolector cosecha de nuevo:** 1 de 1 en la canasta, verificado, 90 s (22:33). Brazo con paralelogramo nuevo, calibrado con el ArUco.
@@ -26,7 +26,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 
 ## Recolector, Rodear árbol e Hilera (`app/robot-bridge/collection_mission.py`)
 - Arrancan con el lidar a **20-60 cm** de la maceta y se corren solos a 32-34; escaneo de 8 s. Paran a **55 cm de J1** (zona 53-58).
-- **Zona segura** (Rodear e Hilera, en la visión): 45-62 cm, 8-51° adelante de J1, 32,6-56,2 cm del piso. Es del ajuste viejo: revisar.
+- **Zona segura** (solo Rodear e Hilera, en la visión): 49-62 cm, 8-43° adelante de J1, 36-56 cm del piso (23/12, brazo nuevo; sin probar en la tarea).
 - **Hilera:** troncos a 80 cm, el primero a la izquierda; busca la maceta con el lidar; dos escaneos por árbol; vuelve por la derecha (~1,4 m).
 - Verificación con reintento (`PICK_TRIES` 2). Informes en `data/missions/*.json` (UTC) y grabación `.db3` por misión.
 - **Batería:** corta si sigue < 10,5 V 3 s o al instante < 9,9 V. Escala 0,959 en duda.
