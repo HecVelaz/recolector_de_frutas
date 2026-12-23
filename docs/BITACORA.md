@@ -408,3 +408,6 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
     lo terminó bien a las 13:42. Antes, a las 13:39:17, otro inicio se cortó con "dejó de confirmar que el mando está disponible".
   - En el último medio segundo antes de ese corte, `ia` saltó de 0,2 a 15-25 A con la pinza abierta. Sin explicar (escala sin calibrar).
 - **Filtro A guardado, sin aplicar:** `docs/diagnosticos/filtro_a_localizar_20261223.patch` (cambio y 2 pruebas para `vision_estereo`): 16 OK en una copia.
+- **Cierre:** commits `99ecf11`, `6596f08`, `3d3345a`, `d10063c`, `e075803`; en `pruebas-esp32`, `43204ee` y `a8f4a20` (rama `medir-ff-j3`). Para repetir puntos:
+  `source /opt/ros/jazzy/setup.bash`, `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST FASTDDS_BUILTIN_TRANSPORTS=UDPv4 AJUSTE_SESION=<nombre>` y, en
+  `~/fotos_aruco`, `ajuste_app.py limon` / `pinza` / `borrar N`. `pinza` no comprueba el homing: mirar antes que `/brazo/estado` diga `c=111`.

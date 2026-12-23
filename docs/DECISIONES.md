@@ -177,3 +177,11 @@ el Recolector y Recolección siguen como estaban.
 - **Canasta en J1 125,6 y no 155** (usuario: «funciona bien»): 155 obliga a cruzar frente al mástil en cada limón.
 - **Las misiones pliegan antes de girar** (26/11, rama trabada); el botón «A la canasta» mueve los tres ejes a la vez.
 - **Velocidades de J1-J3 sin subir:** J2 y J3 están limitadas por el cuatro barras; si hace falta tiempo, darle a J1 la suya.
+
+## 2026-12-23
+- **Zona segura calculada, no copiada de los puntos a mano:** alcance con ±2 cm de margen y plan completo (49-62 cm, 8-43°, 36-56 cm). El techo de 62 y no
+  66 es lo que cubrió la calibración; el de 43° evita que el firmware rechace el arrastre con el limón agarrado.
+- **La corrección fija del ajuste fino queda** (usuario, 2 de 2 centrados): el centrado a mano pide 1,5 cm más a la izquierda, igual que el 22/12, pero
+  manda lo que hace el agarre real.
+- **Distancia falsa: primero el filtro A** (un grupo de profundidad con ≥ 1/3 de los puntos del más grande). El de más puntos ya se probó el 26/11 y elegía
+  las hojas de atrás. La falla B espera a tener imágenes.

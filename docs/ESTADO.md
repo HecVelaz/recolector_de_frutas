@@ -1,13 +1,15 @@
 # Estado actual (al 2026-12-23)
 Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación final **recalendarizada, fecha a confirmar** (16/12).
 ## Avance
-- **22/12: el Recolector cosecha de nuevo:** 1 de 1 en la canasta, verificado, 90 s (22:33). Brazo con paralelogramo nuevo, calibrado con el ArUco.
-- **Rodear árbol e Hilera: sin probar** con el brazo y la calibración nuevos.
-- **Riesgos:** la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
+- **El Recolector cosecha con el brazo nuevo:** 23/12, 2 de 2 con la pinza centrada (57 y 59 cm de J1). La segunda tarea se cortó al volver al reposo.
+- **Rodear árbol e Hilera: sin probar** con el brazo, la calibración y la zona segura nuevos.
+- **Siguiente: filtro A de la distancia falsa** (`diagnosticos/filtro_a_localizar_20261223.patch`, sin aplicar; `PENDIENTES.md` 0.2).
+- **Riesgos:** la visión a veces da una distancia falsa (7-14 cm menos) que parece buena; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
 
 ## Brazo (WROOM, `pruebas-esp32/20-brazo-coordinado`, env `ros`)
 - Cargado: `~/arturito-build/20261222_paralelogramo/firmware_ros_ff_j2.bin` (0x10000, 230400). **No flashear `firmware/brazo`** ni los anteriores
   al 22/12 (otra geometría). 12 V apagados, brazo **en reposo** (pierde el cero) y agente cerrado con TERM.
+- Al cerrar el 23/12: en reposo, con el cero, visión apagada. En `pruebas-esp32`, rama `medir-ff-j3` (`probar_ff_j3.py`, sin correr).
 - **Reposo** (3; 5,7; 63,4). **Canasta** (125,6; 8; 84). J1 3-108; hasta 157 solo plegado (J2 4-12, J3 ≥ 80): no conoce el mástil.
 - J2 3-47; J3 según la franja (`FRANJA_ARRIBA`: 86,5 con J2 en 8); alcance ≤ 70 cm; muñeca ≥ 7 cm sobre la tapa con J1 ≥ 53,5.
 - **Homing:** ~22 s. **Nunca con el brazo en la canasta**: antes, «Brazo al reposo».
@@ -17,8 +19,9 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 ## Calibración y agarre (`tools/`, en la Pi `~/scripts/20-brazo-coordinado/tools`)
 - **ArUco 11 en la pinza:** `aruco_poses.py` → `aruco_sesion.py pasos_aruco.json` (Pi, en `~/fotos_aruco`; visión prendida, zona libre, seta) →
   `aruco_ajuste.py`. Vigente: `resultados/aruco_calib_20261222b` (35 poses, 1,5 mm). **Si se mueve una cámara o la marca, repetir.**
-- Salen de ahí `modelo_biela.json`, `camara_brazo_aruco.json` y la calibración estéreo. Altura del piso = 255 mm + z.
-- **Ajuste fino** (`ajuste_agarre.json`, 22:33): −0,7 adelante, −0,6 izquierda, +0,4 arriba cm. Puntos nuevos: `~/fotos_aruco/ajuste_app.py limon` →
+- Salen de ahí `modelo_biela.json`, `camara_brazo_aruco.json` y la calibración estéreo. Altura del piso = 255 mm + z (la cinta da ~3,5 cm más: medir la tapa).
+- **Ajuste fino** (`ajuste_agarre.json`, 22:33): −0,7 adelante, −0,6 izquierda, +0,4 arriba cm. **Confirmado el 23/12, no tocarlo:** 7 puntos (53-68 cm,
+  37-50 de alto, 18-38°) dan un error constante (`comparar_ajuste.py`). Puntos nuevos: `~/fotos_aruco/ajuste_app.py limon` →
   centrar con la app → `pinza` (con `AJUSTE_SESION`). Después de cambiarlo, reiniciar el puente.
 - **Marca en cada agarre** (`gripper_marker.py`): `ARTURITO_ARUCO` = `medir` (hoy) o `corregir` (5-30 mm; con más, no entra). En `bridge.log`:
   `[marca: …]`; van 2,1 / 1,8 / 1,9 mm.
@@ -26,7 +29,8 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 
 ## Recolector, Rodear árbol e Hilera (`app/robot-bridge/collection_mission.py`)
 - Arrancan con el lidar a **20-60 cm** de la maceta y se corren solos a 32-34; escaneo de 8 s. Paran a **55 cm de J1** (zona 53-58).
-- **Zona segura** (solo Rodear e Hilera, en la visión): 49-62 cm, 8-43° adelante de J1, 36-56 cm del piso (23/12, brazo nuevo; sin probar en la tarea).
+- **Zona segura** (solo Rodear e Hilera, en la visión): 49-62 cm, 8-43° adelante de J1, 36-56 cm del piso (23/12, calculada con `zona_agarre.py`; sin probar en la tarea).
+- «Brazo al reposo» con la visión prendida a mano se corta (Pi cargada): apagarla antes, con `parar_vision.sh`.
 - **Hilera:** troncos a 80 cm, el primero a la izquierda; busca la maceta con el lidar; dos escaneos por árbol; vuelve por la derecha (~1,4 m).
 - Verificación con reintento (`PICK_TRIES` 2). Informes en `data/missions/*.json` (UTC) y grabación `.db3` por misión.
 - **Batería:** corta si sigue < 10,5 V 3 s o al instante < 9,9 V. Escala 0,959 en duda.
@@ -42,7 +46,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **Red `Galaxy`** en la Pi (prioridad 30) **y en el celular**, con datos móviles. Cambiar: `ssh -t … 'sudo bash ~/scripts/cambiar_wifi.sh <red>'`
   (vuelve sola si queda sin internet). Si están en redes distintas, va por un relay y corta. El laboratorio no sirve para mover el brazo.
 - **Puente** en `~/arturito-bridge-0.9.0` (Python `~/arturito-bridge-0.4.1/.venv`). **Cargar un cambio:** copiar (guardar `.antes_*`), `pkill -f
-  "^/home/r2d2/arturito-bridge-0.4.1/.venv/bin/python run_pi.py"` y `(nohup ./arrancar_pi.sh &)`. Suite: **187 OK** (en la Pi).
+  "^/home/r2d2/arturito-bridge-0.4.1/.venv/bin/python run_pi.py"` y `(nohup ./arrancar_pi.sh &)`. Suite: **187 OK** (23/12, en la notebook).
 - La visión se prende con la pantalla Visión y se apaga 30 s después de salir (o `~/scripts/vision.sh`).
 - **Agentes:** los relanza `vigilar_agentes.sh`. **Buzzer:** IO13; si queda sordo, `pkill -KILL` del nodo y relanzarlo.
 - **TFmini-S:** `/range/lidar_izq`, lectura ≈ D − 27,3 cm (macetas 2 y 3: 21 cm de diámetro a 14 cm del piso, MEDIR). **ACS712:** `ia` en `/brazo/estado`, ~4,5 A con limón; escala MEDIR.
@@ -53,4 +57,4 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **ROS trabado al crear un nodo:** `fastdds shm clean` y borrar el `/dev/shm/fastrtps_port<N>` (sin `_el`) de 0 bytes. No cortar con KILL.
 - `ros2 topic echo` se cuelga: usar `rclpy` con `FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`.
 ## Pi 5
-- `r2d2@100.116.96.71` (Tailscale `r2d2-desktop`), fuente oficial de 27 W. Copia del repo sincronizada el 22/12 a la noche (`.commit`).
+- `r2d2@100.116.96.71` (Tailscale `r2d2-desktop`), fuente oficial de 27 W. Copia del repo sincronizada el 23/12 (`.commit`).
