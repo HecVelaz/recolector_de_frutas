@@ -5,12 +5,12 @@ paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.
 
 ## 0. Primero: afirmar lo del 22/12
 1. **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres más, con 2-3 limones a distintas alturas.
-2. **Zona segura** (rama `zona-segura-brazo-nuevo`, bitácora del 23/12): 49-62 cm, 8-43°, 36-56 cm del piso, aplicada **en la rama**, sin
-   validar. Falta, con batería: 6 puntos + repetir el 1 con `ajuste_app.py` (`AJUSTE_SESION=zona_20261223`), decidir, merge y `/pi-sync`.
-   Distancia / alto / ángulo que muestra `limon`: 55/45/25 · 51/38/15 · 51/52/35 · 60/54/15 · 60/38/32 · 56/56/25 · 55/45/25 (cm, cm, °).
-   **Decidir si la constante del ajuste fino alcanza:** `python3 app/robot-bridge/comparar_ajuste.py <csv>` (CONSTANTE / CAMBIA CON … / DISPERSO).
-   Promedio esperado: −2,7 adelante, +0,9 izquierda, +0,4 arriba cm; si difiere, correr la constante vigente esa diferencia. **No copiar el
-   resultado de `fin`**: borraría la corrección del 22/12 a las 22:33 (+2,0 adelante, −1,5 izquierda).
+2. **Zona segura** (rama `zona-segura-brazo-nuevo`, bitácora del 23/12): 49-62 cm, 8-43°, 36-56 cm, aplicada en la rama. Los 7 puntos del ajuste
+   fino dieron CONSTANTE. Falta: merge y `/pi-sync` (preguntar), y **2-3 agarres reales mirando si la pinza cierra a la derecha del limón**: si es
+   así, `izquierda` +1,5 cm en `ajuste_agarre.json` (−6,4 → ~+9 mm). **No copiar el resultado de `fin`.**
+   - **Distancia falsa de la visión** (salta 7-14 cm con el limón quieto): ver cómo detectarla antes de agarrar.
+   - Medir del piso a la tapa de la caja: el programa supone 25,5 cm y la cinta sugiere ~29 (`ALT_A` y `FLOOR_Z`).
+   - «Brazo al reposo» con la visión prendida a mano se corta: apagarla antes (`parar_vision.sh`).
 3. **Rodear árbol** y después **Hilera** con el brazo nuevo, en el piso, con espacio (después de la zona).
 4. **S3 muda:** anotar si volvió sola, con la seta o con `esptool` (firmware `base_ros_20261222_usb` sin confirmar).
 5. **J3 cerca de 98°:** mirar si el antebrazo o una biela hacen tope o se flexionan; si fuerzan, bajar el máximo de J3.

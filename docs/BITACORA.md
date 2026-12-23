@@ -379,3 +379,17 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   simulado de la prueba de z 80 a 140. Suite completa en la notebook (entorno temporal): **187 OK**.
 - **`app/robot-bridge/comparar_ajuste.py`** (nuevo): con el CSV de los puntos dice si el ajuste fino constante alcanza o cambia con la distancia, la
   altura o el ángulo. Criterio propuesto, no medido: ≤ 1,5 cm del promedio; tendencia solo si baja ≥ 30 % el error con puntos no usados.
+- **Ajuste fino con 7 puntos** (6 lugares y una repetición; `docs/diagnosticos/ajuste_app_zona_20261223.csv`): 53-68 cm de J1, 37-50 cm de alto (según la
+  visión), 18-38°. `comparar_ajuste.py`: **CONSTANTE** en las tres direcciones (peor apartado 0,7 / 1,2 / 1,1 cm). Sin probar: 49-52 cm, más de
+  50 cm de alto y menos de 18°. Dos puntos están fuera de la zona (66 y 68 cm).
+  - Respecto del vigente, en promedio: −0,3 adelante, **+1,5 izquierda**, +1,1 arriba cm. Repetir el mismo limón cambió 0,1 / 0,0 / 1,2 cm. Los 1,5
+    son los que el usuario corrió a la derecha el 22/12 viendo dos agarres: a mano dio igual los dos días. **El vigente no se cambió:** decide un agarre real.
+  - Descartado un punto (45,7 cm; 32 de alto): la visión dio la distancia falsa.
+- **Distancia falsa de la visión, con poca dispersión:** el mismo limón, quieto, saltó entre 61 y 47 cm de la cámara (lugar 1) y entre 68 y 61 (el
+  descartado: la pinza y la cinta dieron ~69). La de 47 tenía 20-40 px de profundidad contra ~1700; la de 61, ~1100: contar píxeles no alcanza.
+  Sin hojas adelante en la imagen del lugar 1; causa probable, sin confirmar: el limón liso. Un agarre así queda ~6 cm corto.
+- **Alturas:** la cinta da unos 3-4 cm más que el programa (ojo izquierdo 59,5 contra 56,1; limones 50 / 46,6 y 54 / 49,7). Probable: la tapa no está a
+  25,5 cm (`ALT_A`, `FLOOR_Z`). No afecta el agarre; la zona 36-56 serían ~39-59 cm reales.
+- Marca de la pinza contra los encoders: 2,9 mm en reposo y 5,3 mm a media sesión. Ni las cámaras ni el cero de J1 se corrieron.
+- **«Brazo al reposo» cortado 3 veces** ("Se interrumpió el control de la recolección"), con la visión prendida a mano y carga 7 en la Pi. Los avisos del
+  celular llegaban bien: el lazo del puente se atrasó más de 0,22 s. Se indicó apagar antes la visión; causa probable, sin confirmar.
