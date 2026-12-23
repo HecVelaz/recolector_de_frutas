@@ -375,3 +375,7 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
 - Suite de la misión en una copia (entorno temporal, 93 pruebas): con la zona vieja OK; con la nueva falla 1, porque su limón simulado está a
   34 cm del piso (z 80): subirlo al aplicar el cambio.
 - `HEIGHT_CM` (33, 64) también es del brazo viejo; solo se usa para filtrar y explicar acercamientos sin plan. Sin tocar.
+- **Aplicada en la rama** (aprobada por el usuario, sin validar con limones ni `/pi-sync`): `ZONA_SEGURA_*` 490-620 mm, 8-43°, 360-560 mm. Limón
+  simulado de la prueba de z 80 a 140. Suite completa en la notebook (entorno temporal): **187 OK**.
+- **`app/robot-bridge/comparar_ajuste.py`** (nuevo): con el CSV de los puntos dice si el ajuste fino constante alcanza o cambia con la distancia, la
+  altura o el ángulo. Criterio propuesto, no medido: ≤ 1,5 cm del promedio; tendencia solo si baja ≥ 30 % el error con puntos no usados.

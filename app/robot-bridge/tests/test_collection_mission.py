@@ -443,7 +443,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_going_around_the_tree_a_lemon_out_of_reach_from_the_stop_is_approached(self):
         # 30/11, usuario: el de la parada 4 (70 cm de J1 con el ajuste fino) se salteaba; ahora se acerca como el Recolector
-        lemon = (-540., 450., 80.)   # 70 cm de J1
+        lemon = (-540., 450., 140.)   # 70 cm de J1 (23/12: z 80 -> 140, a 34 cm del piso queda fuera de la zona nueva)
         self.navigation.planear.return_value = [('giro', 0.)]
         # 1/12: la visión simulada no se mueve con la base (después de reubicarse lo sigue viendo a 70 cm): acá la zona
         # segura no corta por distancia (eso lo prueba test_going_around_the_tree_a_lemon_out_of_the_safe_zone_...)
@@ -486,7 +486,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(AROUND_SCAN_SECONDS, 8.)
 
     async def test_going_around_the_tree_a_lemon_too_high_for_the_safe_zone_is_skipped_at_the_scan(self):
-        # 1/12, usuario: la altura de la zona segura (34,6-54,2 cm ± 2 del ajuste fino) se filtra en el escaneo
+        # 1/12, usuario: la altura de la zona segura (36-56 cm) se filtra en el escaneo
         ok, high = (-570., 215., 205.), (-560., 240., 345.)   # 46 y 60 cm del piso (fake_view), los dos a ~61 cm
         self.navigation.planear.return_value = [('giro', 0.)]
         with patch('collection_mission.estimate_trunk', return_value=(-900., 150.)):
@@ -497,7 +497,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
 
     async def test_going_around_the_tree_a_lemon_out_of_the_safe_zone_at_the_last_measurement_is_skipped(self):
         # 1/12, usuario: distancia y ángulo con la medición final, justo antes del agarre; afuera se saltea sin agarrar
-        lemon = (-350., 500., 140.)   # 61 cm de J1 (en AROUND_REACH_MM) pero 55° adelante (zona: hasta 51°)
+        lemon = (-350., 500., 140.)   # 61 cm de J1 (en AROUND_REACH_MM) pero 55° adelante (zona: hasta 43°)
         self.navigation.planear.return_value = [('giro', 0.)]
         with patch('collection_mission.estimate_trunk', return_value=(-900., 900.)):
             events, planned = await self.recolector_run([[[lemon]] * 3], count=1, around=True, stops=1,

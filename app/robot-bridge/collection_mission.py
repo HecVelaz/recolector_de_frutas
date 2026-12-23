@@ -105,9 +105,11 @@ RECOLECTOR_STOP_RADIUS_MM, RECOLECTOR_REACH_MM = STOP_RADIUS_MM, REACH_MM
 # La altura se filtra en el escaneo (reubicarse no la cambia); distancia y ángulo, con la medición final antes del agarre
 # 2/12 noche, ajuste fino nuevo (7 puntos centrados con la app): la visión los vio a 47-60 cm (2-3 cm más lejos que el
 # punto de agarre); con 52-58, el limón de la parada a 55 (agarre) quedaba a 59 en la visión y se salteaba "muy lejos"
-ZONA_SEGURA_DIST_MM = (450., 620.)            # 47-60 cm ± 2 (antes 52-58, con los 11 puntos del 30/11)
-ZONA_SEGURA_ANG_DEG = (MIN_BEARING_DEG, 51.)  # ° adelante de J1 (0 = a su izquierda): 4,0-46,1 ± 5, pero no menos de 8
-ZONA_SEGURA_ALTURA_MM = (326., 562.)          # del piso: 34,6-54,2 cm ± 2 (si queda chica: ± 3 antes que lo demás)
+# 23/12, brazo nuevo (paralelogramo): calculada con zona_agarre.py (pose, ±2 cm de margen y plan completo), sin validar todavía
+# con limones. Antes 45-62 cm, 8-51° y 32,6-56,2 cm, de los puntos centrados a mano con el brazo anterior
+ZONA_SEGURA_DIST_MM = (490., 620.)            # más cerca no hay salida (punta.py no retrocede a < 42 cm); ArUco hasta 61,5
+ZONA_SEGURA_ANG_DEG = (MIN_BEARING_DEG, 43.)  # ° adelante de J1 (0 = a su izquierda): con más, el arrastre pasa J1 de 53,5° (regla de la caja)
+ZONA_SEGURA_ALTURA_MM = (360., 560.)          # del piso: con margen a 53-59 cm de J1 (donde para)
 ZONE_M, ZONE_DEG = .04, 5.
 # Al llegar a la parada se sabe dónde tiene que estar el limón del cero: solo vale uno a menos de esto de ahí. El
 # estéreo a veces mide el follaje delante del limón (21/11: el mismo limón a 42 y a 77 cm, alternando); ese punto
