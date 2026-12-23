@@ -5,9 +5,14 @@ paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.
 
 ## 0. Primero: afirmar lo del 22/12
 1. **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres más, con 2-3 limones a distintas alturas.
-2. **Rodear árbol** y después **Hilera** con el brazo nuevo, en el piso, con espacio. Revisar la zona segura (es del ajuste viejo).
-3. **S3 muda:** anotar si volvió sola, con la seta o con `esptool` (firmware `base_ros_20261222_usb` sin confirmar).
-4. **J3 cerca de 98°:** mirar si el antebrazo o una biela hacen tope o se flexionan; si fuerzan, bajar el máximo de J3.
+2. **Zona segura** (rama `zona-segura-brazo-nuevo`, bitácora del 23/12): propuesta 49-62 cm, 8-43°, 36-56 cm del piso, **sin aplicar**. Falta:
+   6 puntos con `ajuste_app.py` (`AJUSTE_SESION=zona_20261223`; tabla abajo), aprobar los números, cambiarlos en `collection_mission.py`, subir
+   el limón simulado a 34 cm del test `..._out_of_reach_from_the_stop_is_approached`, suite y `/pi-sync`.
+   Distancia / alto / ángulo que muestra `limon`: 55/45/25 · 51/38/15 · 51/52/35 · 60/54/15 · 60/38/32 · 56/56/25 (cm, cm, °).
+   **No copiar el resultado de `fin`** al ajuste vigente: borraría la corrección del 22/12 a las 22:33. Comparar los puntos entre sí.
+3. **Rodear árbol** y después **Hilera** con el brazo nuevo, en el piso, con espacio (después de la zona).
+4. **S3 muda:** anotar si volvió sola, con la seta o con `esptool` (firmware `base_ros_20261222_usb` sin confirmar).
+5. **J3 cerca de 98°:** mirar si el antebrazo o una biela hacen tope o se flexionan; si fuerzan, bajar el máximo de J3.
 
 ## 1. Mediciones
 1. **Batería:** tester en el bus de 12 V contra voltímetro y app → `BATTERY_SCALE` (hoy 0,959; contra el voltímetro daría 0,989).

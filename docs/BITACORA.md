@@ -357,3 +357,21 @@ Commits: `02a9f64`, `f4a9661`, `e1d6334` (este repo) y `437955b`, `bb88b9f`, `d7
   nuevo. Borrarlo lo resolvió. Leer estado con un script de `rclpy`, no con `ros2 topic echo`.
 - **Flasheado a la noche:** S3 `~/firmware/base_ros_20261222_usb`, WROOM `20261222_paralelogramo/firmware_ros_ff_j2.bin`. Suite del puente: 187 OK.
 - Tracción con la app y nodo de los EN: bien y firme (usuario).
+
+## 2026-12-23 — Zona segura de agarre recalculada con el brazo nuevo (teórica, sin aplicar)
+Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se tocó la Pi ni `collection_mission.py`.
+- **`app/robot-bridge/zona_agarre.py`** (nuevo, ~40 s en la notebook): para cada limón como lo mide la visión, pose con `cinematica.problemas()`,
+  regla de la caja del firmware (`CAJA_ARRIBA`, que el modelo no tiene), ±2 cm de margen y plan completo de `punta.planear_agarre`.
+- **Propuesta (zona vieja → nueva):** distancia 45-62 → **49-62 cm**; ángulo 8-51 → **8-43°**; altura 32,6-56,2 → **36-56 cm** del piso.
+  - 49: más cerca no hay salida, porque `planear_salida_max` no retrocede a menos de 420 mm de J1 (medido con el brazo viejo; el nuevo tiene
+    poses válidas hasta 310 mm: se podría bajar, sin probar).
+  - 43°: con más, el arrastre de J1 (+5°) pasa de 53,5° y con el limón a ≤ 40 cm del piso rige la caja: el planificador da plan y **el firmware
+    lo rechazaría con el limón agarrado**. Es cálculo: no se vio en el robot.
+  - 36 y 56: a 34 cm el margen se pierde desde 54 cm de J1; a 56 hay margen desde 53. En la parada (53-59 cm) todo 36-56 tiene plan y margen.
+  - 62 se mantiene: el cálculo da 66 (a 40-60 cm de alto), pero las poses del ArUco llegan a 61,5 cm.
+- **Cobertura de la calibración:** las 35 poses del ArUco ponen la pinza a 39-61 cm de J1, 1-38° y 37-55 cm del piso: casi toda la zona nueva.
+  La cámara (centro del limón a ≥ 35 px del borde) ve hasta ~40° a 50 cm y ~34° a 62.
+- **Falta validar el ajuste fino:** sus 3 puntos están a 59-62 cm, 18-29° y 40-50 cm de alto; ninguno a la distancia de la parada (53-58).
+- Suite de la misión en una copia (entorno temporal, 93 pruebas): con la zona vieja OK; con la nueva falla 1, porque su limón simulado está a
+  34 cm del piso (z 80): subirlo al aplicar el cambio.
+- `HEIGHT_CM` (33, 64) también es del brazo viejo; solo se usa para filtrar y explicar acercamientos sin plan. Sin tocar.
