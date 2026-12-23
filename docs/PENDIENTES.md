@@ -3,13 +3,15 @@
 Solo lo vigente. Lo hecho va a `BITACORA.md`; el detalle y lo viejo, en `PENDIENTES_HISTORIAL.md` (buscar con `grep` el código entre
 paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.md`.
 
-## 0. Primero: afirmar lo del 22/12
-1. **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres más, con 2-3 limones a distintas alturas.
-2. **SIGUIENTE PASO: filtro A de la distancia falsa** (bitácora del 23/12). En `vision_estereo`, `localizar.py`: el grupo elegido tiene que tener al
-   menos **1/3 de los puntos del grupo más grande** (hoy gana el más cercano con ≥ 15). Listo en
-   `docs/diagnosticos/filtro_a_localizar_20261223.patch`: 14 pruebas viejas y 2 nuevas OK en una copia; **falta probarlo con imágenes reales**.
-   Pasos: `git apply`, pruebas, copiar a la Pi y compilar `yolo_ros`, y mirar en el log que un limón quieto no salte de distancia.
-   - Después, falla B (el limón entero corrido ~7 cm): guardar pares de imágenes y comparar la caja del limón entre las dos.
+## 0. Primero: afirmar el Recolector
+1. **Filtro de altura en el Recolector estático** (36-56 cm, `zone_reason(..., height_only=True)`, hoy solo con `around`): propuesto el 23/12, **falta el OK
+   del usuario**. Saca el falso limón chico (~26 cm del piso) y deja los dos reales (46 y 50). No subir la confianza: un limón tapado baja a 0,5-0,7.
+2. **Filtro A con hojas atrás** (10-15 cm detrás, un solo limón, contra cinta): si `z` da ≥ 5 cm de más o salta, ganó el fondo: no iniciar. Preguntar si
+   alguno de los agarres de las 14:30, 14:33 y 14:40 ya las tenía.
+   - **Lidar:** en 2 de 3 misiones dejó de ver la maceta después de correrse (195 y 361 cm): centrarla mejor o ver por qué.
+   - **Corte del puente al mover la base:** 1-2 inicios más con la maceta a 38-40 cm (van 3 bien). Si repite «dejó de confirmar que el mando», no era la grabación.
+   - **Marca a «corregir»** (`ARTURITO_ARUCO=corregir` en `arrancar_pi.sh`) y 3-5 agarres con 2-3 limones a distintas alturas.
+   - Falla B (el limón entero corrido ~7 cm): guardar pares de imágenes y comparar la caja del limón entre las dos.
    - Corrección del ajuste fino: **no se toca** (2 de 2 centrados el 23/12). No copiar el resultado de `fin`.
    - Zona segura nueva (49-62 cm, 8-43°, 36-56 cm) en el robot: se prueba con Rodear árbol (paso 3).
    - `ia` saltó a 15-25 A con la pinza abierta justo antes de un corte de la S3 (23/12, 13:41): ver si se repite.
@@ -30,7 +32,7 @@ paréntesis, no leerlo entero). Fecha límite: **a confirmar**. Estado: `ESTADO.
 2. **Control del brazo:** confirmar J2 con la prealimentación nueva; medir la de J3 (`probar_ff_j2.py` de base). J2 se pasó 0,9-1,9° en 34°, sin
    explicar. Después de la demo: compensar el peso según la pose y velocidad propia para J1.
 3. Aviso en la app cuando la conexión con la Pi está lenta o en otra red.
-4. Visión caída sin aviso; puente colgado en `publish`. `vision.sh`: limpiar los puertos vacíos de `/dev/shm` (preguntar antes de cambiarlo).
+4. Visión caída sin aviso; puente colgado en `publish` de `/brazo/comando` (el de `/cmd_vel`, en 0.2). `vision.sh`: limpiar los puertos vacíos de `/dev/shm` (preguntar antes de cambiarlo).
 5. HC-SR04 izquierdo: falló y volvió el 21/12, vigilar. Buzzer: probar cada bumper y la seta; por qué quedó sordo el 21/12.
 6. Correa de J1. Lógica de los IBT-2 del brazo con buck propio (después de la demo).
 

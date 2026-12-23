@@ -185,3 +185,5 @@ el Recolector y Recolección siguen como estaban.
   manda lo que hace el agarre real.
 - **Distancia falsa: primero el filtro A** (un grupo de profundidad con ≥ 1/3 de los puntos del más grande). El de más puntos ya se probó el 26/11 y elegía
   las hojas de atrás. La falla B espera a tener imágenes.
+- **La misión no graba `/cmd_vel`:** el puente se trabó dos veces al publicarlo, recién conectado el grabador. El movimiento queda en `/odom`. Si se vuelve
+  a cortar con el mismo mensaje, la causa es otra.

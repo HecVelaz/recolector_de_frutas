@@ -2006,7 +2006,9 @@ class CollectionMission:
     async def start_recording(self):
         directory = self.data_dir / 'missions'
         directory.mkdir(parents=True, exist_ok=True)
-        topics = ('/odom', '/imu/data_raw', '/cmd_vel', '/base/estado', '/brazo/estado',
+        # 23/12: sin /cmd_vel. Dos misiones se cortaron en el primer comando a la base, con el puente trabado > 0,3 s en
+        # publish 1,5-2,5 s después de conectarse el grabador (causa probable, sin confirmar). El movimiento queda en /odom
+        topics = ('/odom', '/imu/data_raw', '/base/estado', '/brazo/estado',
                   '/brazo/respuesta', '/battery', '/bumpers', '/range/frente',
                   '/yolo/detecciones', '/limon/posicion', '/limon/todos')
         return await asyncio.create_subprocess_exec(

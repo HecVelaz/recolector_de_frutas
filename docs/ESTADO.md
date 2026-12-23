@@ -1,15 +1,17 @@
 # Estado actual (al 2026-12-23)
 Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación final **recalendarizada, fecha a confirmar** (16/12).
 ## Avance
-- **El Recolector cosecha con el brazo nuevo:** 23/12, 2 de 2 con la pinza centrada (57 y 59 cm de J1). La segunda tarea se cortó al volver al reposo.
+- **El Recolector cosecha con el brazo nuevo:** 23/12, 5 de 5 en la canasta (55-59 cm de J1, 37-50 de alto).
 - **Rodear árbol e Hilera: sin probar** con el brazo, la calibración y la zona segura nuevos.
-- **Siguiente: filtro A de la distancia falsa** (`diagnosticos/filtro_a_localizar_20261223.patch`, sin aplicar; `PENDIENTES.md` 0.2).
-- **Riesgos:** la visión a veces da una distancia falsa (7-14 cm menos) que parece buena; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
+- **Filtro A de la distancia falsa: en la Pi** (`f0086d1` de `vision_estereo`); sin saltos con el limón quieto. **Falta con hojas atrás** (ahí puede ganar el fondo).
+- **Corte al mover la base** (puente trabado al publicar `/cmd_vel`): se sacó `/cmd_vel` de la grabación; 3 misiones bien, faltan 1-2 para confirmarlo.
+- **Siguiente:** filtro de altura en el Recolector (falso limón chico a 26 cm del piso); `PENDIENTES.md` 0.1.
+- **Riesgos:** falla B de la visión (el limón entero corrido ~7 cm, parece buena); falsos limones de YOLO; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
 
 ## Brazo (WROOM, `pruebas-esp32/20-brazo-coordinado`, env `ros`)
 - Cargado: `~/arturito-build/20261222_paralelogramo/firmware_ros_ff_j2.bin` (0x10000, 230400). **No flashear `firmware/brazo`** ni los anteriores
   al 22/12 (otra geometría). 12 V apagados, brazo **en reposo** (pierde el cero) y agente cerrado con TERM.
-- Al cerrar el 23/12: en reposo, con el cero, visión apagada. En `pruebas-esp32`, rama `medir-ff-j3` (`probar_ff_j3.py`, sin correr).
+- Al cerrar el 23/12 (14:46): en reposo, con el cero; visión prendida (se apaga sola al salir de la pantalla). En `pruebas-esp32`, rama `medir-ff-j3` (`probar_ff_j3.py`, sin correr).
 - **Reposo** (3; 5,7; 63,4). **Canasta** (125,6; 8; 84). J1 3-108; hasta 157 solo plegado (J2 4-12, J3 ≥ 80): no conoce el mástil.
 - J2 3-47; J3 según la franja (`FRANJA_ARRIBA`: 86,5 con J2 en 8); alcance ≤ 70 cm; muñeca ≥ 7 cm sobre la tapa con J1 ≥ 53,5.
 - **Homing:** ~22 s. **Nunca con el brazo en la canasta**: antes, «Brazo al reposo».
@@ -28,6 +30,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - Entrada de frente en 2 tramos (`PASO_ENTRADA` 100). Cerrada: `pz 1200`.
 
 ## Recolector, Rodear árbol e Hilera (`app/robot-bridge/collection_mission.py`)
+- Antes de iniciar: visión prendida ~20 s, el limón en la lista y el lidar viendo la maceta. El Recolector cosecha todos los limones estables, sin filtro de altura.
 - Arrancan con el lidar a **20-60 cm** de la maceta y se corren solos a 32-34; escaneo de 8 s. Paran a **55 cm de J1** (zona 53-58).
 - **Zona segura** (solo Rodear e Hilera, en la visión): 49-62 cm, 8-43° adelante de J1, 36-56 cm del piso (23/12, calculada con `zona_agarre.py`; sin probar en la tarea).
 - «Brazo al reposo» con la visión prendida a mano se corta (Pi cargada): apagarla antes, con `parar_vision.sh`.
@@ -52,7 +55,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **TFmini-S:** `/range/lidar_izq`, lectura ≈ D − 27,3 cm (macetas 2 y 3: 21 cm de diámetro a 14 cm del piso, MEDIR). **ACS712:** `ia` en `/brazo/estado`, ~4,5 A con limón; escala MEDIR.
 
 ## Visión (repo `HecVelaz/vision_estereo`)
-- **Calibración `calibracion_mastil_20261222b`.** Control: desnivel de la marca < 1 px. Tamaño (corte 72 mm) sin controlar con cinta.
+- **Calibración `calibracion_mastil_20261222b`.** Control: desnivel de la marca < 1 px. Tamaño (corte 72 mm) sin controlar con cinta. Repo de la Pi al día con GitHub.
 - 640×480, detector v4 ~3 img/s, profundidad 0,40-1,15 m. Apagar: `~/vision_estereo/scripts/parar_vision.sh`.
 - **ROS trabado al crear un nodo:** `fastdds shm clean` y borrar el `/dev/shm/fastrtps_port<N>` (sin `_el`) de 0 bytes. No cortar con KILL.
 - `ros2 topic echo` se cuelga: usar `rclpy` con `FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`.

@@ -411,3 +411,23 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
 - **Cierre:** commits `99ecf11`, `6596f08`, `3d3345a`, `d10063c`, `e075803`; en `pruebas-esp32`, `43204ee` y `a8f4a20` (rama `medir-ff-j3`). Para repetir puntos:
   `source /opt/ros/jazzy/setup.bash`, `export ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST FASTDDS_BUILTIN_TRANSPORTS=UDPv4 AJUSTE_SESION=<nombre>` y, en
   `~/fotos_aruco`, `ajuste_app.py limon` / `pinza` / `borrar N`. `pinza` no comprueba el homing: mirar antes que `/brazo/estado` diga `c=111`.
+
+### 23/12, tarde — filtro A en el robot, corte del puente al mover la base y 2 agarres más
+- **Filtro A aplicado** en `vision_estereo` (`f0086d1`, pusheado) y en la Pi; `yolo_ros` compilado con la visión apagada; 16 pruebas OK en las dos.
+  flake8 da 28 avisos, los mismos que antes. En la Pi, los archivos de calibración sin commitear eran idénticos a los de `28467ea`: repo al día.
+  - Grabaciones del 22/11 (`datos/validacion_profundidad_20261122`): el limón objetivo no cambia en 154 imágenes. Falla A agregada a mano en 100: antes
+    0 bien, ahora 100. Caso natural (otra caja de `prueba_0`, 6 imágenes): de ~40,5 cm (15-30 px) a ~77,5 (91-162 px).
+  - **Riesgo, en una escena armada:** limón de 120 puntos a 76 cm y fondo a 88: con 348 gana el limón, con 372 gana el fondo.
+- **Corte al correrse hacia la maceta (13:39:17 y 14:10:35), «dejó de confirmar que el mando está disponible»:** el lazo del puente se trabó > 0,3 s en
+  `publish` de `/cmd_vel` (`Timeout (0:00:00.300000)` en `bridge.log`), en el primer comando a la base, 1,5-2,5 s después de conectarse el grabador
+  de la misión. La base seguía `ARMADA seguridad=ok` y no quedó grabado ningún `/cmd_vel`. Causa probable, sin confirmar: el grabador, recién
+  suscripto a `/cmd_vel`. **Se sacó `/cmd_vel` de la grabación** (`collection_mission.py`; suite 187 OK; en la Pi desde las 14:18, respaldo
+  `.antes_20261223_cmdvel`). Desde entonces, 3 misiones con movimiento de la base (5 correcciones con el lidar) sin trabas.
+- **Recolector estático, 3 de 3 verificados en la canasta (5 de 5 en el día):** 14:30, limón a 58 cm de J1 y 46 de alto, marca 1,9 mm; 14:33, 55 cm y 50 de alto, marca
+  3,7 mm, después de avanzar 9 cm; 14:40, 57 cm y 47 de alto, marca 3,3 mm. En las mediciones de agarre la visión no saltó (~70, ~67 y ~69 cm). Sin medida de cinta; no consta si había hojas atrás.
+- **Falso positivo de YOLO (14:33):** «limón chico» a ~26 cm del piso y 56 de J1, confianza 0,41-0,72 (el real a la vista, 0,82-0,93), profundidad estable
+  (~73 cm, 500-590 px). Se descartó solo porque J2 necesitaba 56° (máximo 47). De 14:36 a 14:39, otra igual de estable (76 cm, 0,40-0,52), con ese como único limón en el log.
+- Otros inicios: 14:23, «sin limones» por arrancar antes de que la visión estuviera lista (tarda ~20 s); 14:32, el lidar leía 318 cm. En el de las 14:33, el
+  lidar pasó de 35 a 195 cm al correrse (perdió la maceta); en el de las 14:40, de 41 a 30, a 35 y a 361.
+- Suite del puente: `python3 -m venv --system-site-packages <dir>`, `pip install -r requirements-lock.txt` y `python -m unittest` por archivo en
+  paralelo (~35 s; casi todo es `test_collection_mission`).
