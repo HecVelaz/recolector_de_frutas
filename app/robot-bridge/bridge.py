@@ -339,6 +339,11 @@ def create_app(source=None, data_dir=None, token=None, estado_url=None, control_
             """22/12: «A la canasta» del mando manual: solo el brazo, por el camino de las misiones; no abre la pinza."""
             return collection.start_return(mission_operator(request), None, arm_only=True, basket=True)
 
+        @app.post('/api/v1/mission/arm_basket_small')
+        async def arm_basket_small(request: Request):
+            """23/12: «Canasta chica»: ídem, al lugar donde se sueltan los limones chicos."""
+            return collection.start_return(mission_operator(request), None, arm_only=True, basket='chica')
+
         @app.post('/api/v1/vision/demand')
         async def vision_demand(request: Request):
             authorize(request.headers)

@@ -187,3 +187,8 @@ el Recolector y Recolección siguen como estaban.
   las hojas de atrás. La falla B espera a tener imágenes.
 - **La misión no graba `/cmd_vel`:** el puente se trabó dos veces al publicarlo, recién conectado el grabador. El movimiento queda en `/odom`. Si se vuelve
   a cortar con el mismo mensaje, la causa es otra.
+- **Chicos y grandes en canastas distintas** (usuario): el tamaño sale de la mancha amarilla, no de la caja de YOLO ni de la corriente (un chico dio 2,20 A). Los chicos, en
+  J1 95, el punto que marcó el usuario.
+- **Insistir hasta agarrar** (usuario), con tope de 6 para no quedar trabado en una rama; las fallas del brazo siguen en 2, porque insistir no las arregla.
+- **Hilera a 50 cm y no a 32** (usuario): con 32-34 perdía más de un minuto acomodándose.
+- **El tiempo de supervisión no se alarga** ante los cortes de red: es lo que frena el robot si se pierde el celular. Se arregla la red.

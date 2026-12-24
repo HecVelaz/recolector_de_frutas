@@ -7,11 +7,10 @@ from threading import Lock
 from time import monotonic
 
 
-# Tamaño del limón (21/12): lado mayor de la caja de YOLO llevado a mm con la distancia. Calibre: grande 50,9 x 70,9 mm,
-# chico 42,6 x 52,2 mm. La visión mide de más: los grandes dan ~84 mm de mediana (misiones del 3/12, con el soporte de
-# las cámaras fijado), así que el corte no es el punto medio del calibre (~61). MEDIR con chicos reales: con 72, 91 % de
-# los grandes grabados bien y 92 % de los chicos SIMULADOS (los grandes escalados por 52,2/70,9).
-SIZE_THRESHOLD_MM = 72.
+# Tamaño del limón: el largo de su mancha amarilla (vision.lemon_length_px) llevado a mm con la distancia. Calibre: grande
+# 50,9 x 70,9 mm, chico 42,6 x 52,2. 23/12: antes era el lado mayor de la caja de YOLO, que sobra alrededor del limón: en la
+# misma foto daba 82 mm el grande y 79 el chico; la mancha, 70 y 52. Corte en el medio. MEDIR al sol
+SIZE_THRESHOLD_MM = 61.
 SIZE_SAMPLES = 9            # mediana de las últimas mediciones de cada limón
 SIZE_MIN_SAMPLES = 3        # con menos, todavía sin clasificar
 SIZE_MIN_Z_M = .45          # más cerca, casi siempre es una hoja delante del limón (profundidad falsa)
@@ -20,9 +19,9 @@ TRACK_LOST_S = 2.5
 LEMON_RADIUS_M = .025       # la distancia es a la cara del limón; el contorno se ve a la altura del centro
 
 
-def box_size_mm(point, boxes, camera):
-    """Lado mayor [mm] de la caja de YOLO del limón `point` (x, y, z en m), o None si no hay una medida confiable.
-    boxes: [(u centro, v centro, ancho, alto, ...)] de la misma imagen; camera: (P de 12 valores, ancho, alto)."""
+def lemon_size_mm(point, boxes, camera):
+    """Largo [mm] del limón `point` (x, y, z en m), o None si no hay una medida confiable. boxes: [(u centro, v centro,
+    ancho, alto, largo del limón en px o None)] de la misma imagen; camera: (P de 12 valores, ancho, alto)."""
     x, y, z = point
     if camera is None or z < SIZE_MIN_Z_M:
         return None
@@ -32,10 +31,12 @@ def box_size_mm(point, boxes, camera):
               key=lambda b: hypot(b[0] - u, b[1] - v), default=None)
     if box is None:
         return None
-    bu, bv, bw, bh = box[:4]
+    bu, bv, bw, bh, length = box[:5]
+    if length is None:
+        return None         # sin mancha amarilla entera (verde, tapado por hojas): no se adivina
     if bu - bw / 2 < 4 or bu + bw / 2 > width - 4 or bv - bh / 2 < 4 or bv + bh / 2 > height - 4:
         return None         # cortado por el borde de la imagen: se vería más chico
-    return max(bw, bh) * (z + LEMON_RADIUS_M) / p[0] * 1000
+    return length * (z + LEMON_RADIUS_M) / p[0] * 1000
 
 
 class StereoReadings:
@@ -52,6 +53,11 @@ class StereoReadings:
     def set_camera(self, p, width, height):
         with self.lock:
             self.camera = (p, width, height) if p is not None and width and height else None
+
+    def lemons_seen(self):
+        """Hay limones ubicados hace poco: vale la pena recibir las imágenes para medirlos."""
+        with self.lock:
+            return bool(self.points) and self.clock() - self.points_at <= TRACK_LOST_S
 
     def detections(self, stamp, boxes):
         with self.lock:
@@ -72,9 +78,10 @@ class StereoReadings:
             else:
                 old = [t for t in old if t is not track]     # un limón no puede ser dos en la misma imagen
             track.update(point=here, at=now)
-            size = box_size_mm(here, boxes, self.camera)
+            size = lemon_size_mm(here, boxes, self.camera)
             if size is not None:
                 track['sizes'].append(size)
+                point['length_mm'] = round(size, 1)     # solo esta imagen: la misión hace su propia mediana
             if len(track['sizes']) >= SIZE_MIN_SAMPLES:
                 size = median(track['sizes'])
                 point.update(size='grande' if size > SIZE_THRESHOLD_MM else 'chico', size_mm=round(size))

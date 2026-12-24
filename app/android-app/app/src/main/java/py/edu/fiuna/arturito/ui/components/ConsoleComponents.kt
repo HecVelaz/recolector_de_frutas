@@ -11,6 +11,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.util.Locale
+import py.edu.fiuna.arturito.data.SensorReading
 import py.edu.fiuna.arturito.model.ManualDirection
 
 @Composable
@@ -55,6 +56,19 @@ fun speedText(metersPerSecond: Double?): String =
 
 fun currentText(amperes: Double?): String =
     amperes?.let { String.format(Locale.getDefault(), "%.1f A", it) } ?: "— A"
+
+/** Distancia de un ultrasónico o del LiDAR; solo con una lectura reciente se muestra el número. */
+fun rangeText(reading: SensorReading?): String {
+    val value = reading?.value?.takeIf { it.isJsonObject }?.asJsonObject
+    val kind = value?.get("kind")?.asString
+    return when {
+        reading == null -> "Sin lectura"
+        kind == "distance" && reading.status == "fresh" ->
+            String.format(Locale.getDefault(), "%.0f cm", value.get("meters").asDouble * 100)
+        kind == "out_of_range" -> "Fuera de alcance"
+        else -> reading.statusLabel
+    }
+}
 
 @Composable
 fun DirectionButton(direction: ManualDirection, enabled: Boolean, onHeld: (ManualDirection, Boolean) -> Unit) {

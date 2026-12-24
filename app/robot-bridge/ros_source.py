@@ -5,9 +5,11 @@ from collections import deque
 from importlib.util import module_from_spec, spec_from_file_location
 from pathlib import Path
 from statistics import median
+from struct import unpack_from
 from time import monotonic, sleep
 from telemetry import finite_vector, range_value
 
+RECT_IMAGES = 8   # ~2 s de /left/image_rect a ~4 Hz: YOLO contesta 0,35-0,7 s después (medido 23/12)
 ULTRASONIC_HOLD_S = .5   # HC-SR04: lecturas inválidas sueltas que no borran la última buena
 
 # 25/11: la S3 informa la batería ~4 % alta (divisor 100 k / 30 k y ADC del ESP32): 12,31 V con 11,8 V en el tester. Se
@@ -118,6 +120,7 @@ class RosReader:
             except ImportError:
                 pass
             else:
+                from rclpy.serialization import deserialize_message
                 from sensor_msgs.msg import CameraInfo
                 import vision
                 try:
@@ -126,6 +129,7 @@ class RosReader:
                     Detection2DArray = None
                 boxes = {'at': -math.inf, 'list': []}   # última salida de YOLO (sobre /left/image_rect)
                 projection = {'left': None, 'right': None}   # matriz P de cada cámara rectificada
+                rect_images = deque(maxlen=RECT_IMAGES)   # (sello, /left/image_rect sin deserializar) para medir limones
                 last_conversion = {key: -math.inf for key in CAMERAS}
 
                 def lemons():
@@ -178,10 +182,21 @@ class RosReader:
                             found.append(values + (best.hypothesis.class_id[:20], float(best.hypothesis.score)))
                     boxes['at'], boxes['list'] = camera_frames.clock(), found
                     if stereo is not None:
-                        stereo.detections((message.header.stamp.sec, message.header.stamp.nanosec), found)
+                        stamp = (message.header.stamp.sec, message.header.stamp.nanosec)
+                        raw = next((data for s, data in rect_images if s == stamp), None) if found else None
+                        picture = None if raw is None else vision.image_to_bgr(cv2, np, deserialize_message(raw, Image))
+                        stereo.detections(stamp, [
+                            box[:4] + (None if picture is None else vision.lemon_length_px(cv2, np, picture, box),)
+                            for box in found])
+
+                def rect_image(raw):   # el sello, del principio del CDR: solo se deserializa la que analizó YOLO
+                    rect_images.append((unpack_from('<iI', raw, 4), raw))
 
                 if Detection2DArray is not None:
                     subscribe(Detection2DArray, '/yolo/detecciones', detections)
+                if stereo is not None and Detection2DArray is not None:
+                    self.on_demand['sizes'] = (Image, CAMERAS['center'], rect_image, qos_profile_sensor_data,
+                                               stereo.lemons_seen, True)
                 for key in CAMERAS:
                     self.on_demand['view_' + key] = (Image, CAMERAS[key], camera(key), qos_profile_sensor_data,
                                                      lambda key=key: camera_frames.wanted(key))
@@ -223,9 +238,9 @@ class RosReader:
 
     def _update_subscriptions(self):
         """En el hilo del executor: crea las suscripciones que hacen falta y destruye las que no."""
-        for name, (kind, topic, callback, qos, needed) in self.on_demand.items():
+        for name, (kind, topic, callback, qos, needed, *raw) in self.on_demand.items():
             if needed() and name not in self.active:
-                self.active[name] = self.node.create_subscription(kind, topic, callback, qos)
+                self.active[name] = self.node.create_subscription(kind, topic, callback, qos, raw=bool(raw))
             elif not needed() and name in self.active:
                 self.node.destroy_subscription(self.active.pop(name))
 

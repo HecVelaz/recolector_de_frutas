@@ -431,3 +431,37 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   lidar pasó de 35 a 195 cm al correrse (perdió la maceta); en el de las 14:40, de 41 a 30, a 35 y a 361.
 - Suite del puente: `python3 -m venv --system-site-packages <dir>`, `pip install -r requirements-lock.txt` y `python -m unittest` por archivo en
   paralelo (~35 s; casi todo es `test_collection_mission`).
+
+### 23/12, tarde y noche — Hilera real a 50 cm, tamaño por color, dos canastas y la red
+- **Corriente de la pinza en la misión** (`05368f8` y después): al salir del árbol y antes de soltar, mediana de 10 lecturas de `ia`. Vacía: abre, no va a la canasta y reintenta
+  con la entrada más lenta. Baja antes de abrir: avisa «se soltó». Medido: grande 2,0-2,6 A; chico 1,1-1,8 A, con ratos de 0,4-0,5 A aunque esté agarrado
+  (hasta 4 s); vacía, ≤ 0,11 A. Umbrales: ≥ 1,0 A agarró; < 0,2 A vacía (antes 0,4); en el medio, dudoso y sigue. No sirve para el tamaño (un chico dio 2,20 A).
+- **Hilera con el lidar a 42-58 cm** (antes 32-34): la primera corrida perdió 79 s acomodándose. Parada a 60 cm de J1, alcance 53-63, zona hasta 64.
+- **Limón fuera de la cámara:** 2 de 3 porque uno quedaba a 48-51° adelante de J1. `MAX_BEARING_DEG` = 36: si queda más adelante, se reubica. Siguiente corrida, 3 de 3.
+- **Tamaño por la mancha amarilla** (`vision.py`, HSV) y no por la caja de YOLO: la caja daba 82 y 79 mm; el color, 69 y 52 (reales 70,9 y 52,2). Corte: 61 mm (antes 72).
+- **Dos canastas:** los chicos se sueltan en (95; 8; 84), punto marcado por el usuario; los grandes, en (125,6; 8; 84). Vale para Recolector, Rodear e Hilera; «Recolección»
+  suelta todo en la grande. Botones «Canasta grande» y «Canasta chica»: `POST /api/v1/mission/arm_basket_small`, app **0.18.6** (la 0.18.5 sumó el lidar en cada modo).
+- **Regla del tronco** (`beyond_trunk`): comparaba solo la distancia de costado, que vale con el Móvil paralelo. Girado 55°, salteó un grande a 61 cm de J1 que estaba al
+  lado del tronco. Ahora mira la recta J1 -> limón: el tronco antes que el limón y a < 7 cm (14 si está > 8 cm más allá). Los 7 y 8 son MEDIR.
+- **Insistir hasta agarrar** (pedido del usuario): `PICK_TRIES` 6 si cerró vacía o sigue en el árbol; `ARM_TRIES` 2 si falla el brazo; el que falló va después de los otros.
+- **«Se perdió enlace de supervisión (timeout)», dos causas:** el wifi del laboratorio (corte de las 19:49) y, en un hotspot, la propia Pi. El puente arrancado en una red y pasado
+  a otra mandaba 5,7 MB/s por `wlan0` (muy probablemente las imágenes de `/left/image_rect`, que recibe desde hoy, hacia la IP vieja). Reiniciado el puente: 10 KB/s; ping al celular de 154 a
+  36 ms de media (máximo, 470 a 133). Medir: dos lecturas de `/sys/class/net/wlan0/statistics/tx_bytes`.
+- **Corridas de Hilera:**
+
+  | Fin | Árboles | En canasta / vistos | Nota |
+  |---|---|---|---|
+  | (1.ª) | 1 | 1 de 3 | 79 s acomodando el lidar |
+  | (2.ª) | 1 | 2 de 3 | 5 min 7 s; una vacía y reintento lento bien |
+  | (3.ª) | 1 | 3 de 3 | con el ángulo máximo |
+  | 19:49 y 19:58 | 1 | cortadas | red; en la primera, un chico agarrado camino a su canasta |
+  | 20:07 | 1 | 1 de 2 | chico a su canasta; el grande, salteado por la regla vieja del tronco |
+  | 20:24 | 1 | 3 de 3 | 52, 69 y 52 mm; el grande bajó de 2,2 a 0,28 A al girar J1: sin confirmar si se cayó |
+  | 20:58 | **3** | **3 de 8** | versión final; 11 min 49 s, volvió 208 cm |
+  | 21:01 | 1 | 1 de 1 | 51 mm; 2 min 44 s; lidar de 41 a 55 cm |
+
+- **La de 3 árboles, en detalle:** árbol 1, 1 de 3: una vacía y después ya no lo vio, otro no se vio al medir y el agarrado quedó «sin medir», así que fue a la canasta grande.
+  Árbol 2, 0 de 1: no encontró la maceta (lidar a 222 cm), cerró vacía y al medir de nuevo salió «del otro lado del tronco», sin insistir. Árbol 3, 2 de 4: 53 y 49 mm a la
+  chica (el segundo, al 2.º intento); los otros dos, a 31 cm del piso, fuera de la zona. Marca de la pinza: 2,2 a 6,2 mm en las dos últimas corridas.
+- **Pruebas:** puente 209 OK (en la notebook); app 37 OK, compilada e instalada por adb. En la Pi, los cinco `.py` del puente son iguales al repo (md5). Respaldos `.antes_20261223_*`
+  (`corriente`, `hilera50`, `angulo`, `tamano`, `canastas`, `tronco`, `insistir`). Sin revisión de Codex.

@@ -62,9 +62,9 @@ class PhysicalControlClient {
     suspend fun startArmRest(address: String, token: String, id: String): CollectionStatus =
         request(address, token, id, "mission/arm_rest", "POST", JsonObject(), handshake).decodeCollectionStatus()
 
-    /** 22/12: «A la canasta» del mando manual: solo el brazo; no abre la pinza. */
-    suspend fun startArmBasket(address: String, token: String, id: String): CollectionStatus =
-        request(address, token, id, "mission/arm_basket", "POST", JsonObject(), handshake).decodeCollectionStatus()
+    /** 22/12: «Canasta grande» (o, 23/12, «Canasta chica») del mando manual: solo el brazo; no abre la pinza. */
+    suspend fun startArmBasket(address: String, token: String, id: String, small: Boolean): CollectionStatus =
+        request(address, token, id, if (small) "mission/arm_basket_small" else "mission/arm_basket", "POST", JsonObject(), handshake).decodeCollectionStatus()
 
     suspend fun collectionHeartbeat(address: String, token: String, id: String): CollectionStatus =
         request(address, token, id, "mission/heartbeat", "POST", JsonObject(), client).decodeCollectionStatus()

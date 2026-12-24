@@ -233,9 +233,9 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
             return frames
 
         arm = self.control.snapshot.return_value
-        if not any(source['key'] == 'range_lidar_left' for source in arm['sources']):   # 28/11: arranca a 33 cm
+        if not any(source['key'] == 'range_lidar_left' for source in arm['sources']):   # 33 cm; la Hilera, 50
             arm['sources'].append({'key': 'range_lidar_left', 'status': 'fresh', 'age_ms': 10,
-                                   'value': {'kind': 'distance', 'meters': .33}})
+                                   'value': {'kind': 'distance', 'meters': .50 if trees else .33}})
 
         async def task(owner, original, steps):
             if steps[0][0] == 'desplegar' and len(steps) == 1:   # 25/11: desplegar para andar, sin agarre
@@ -583,6 +583,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         message = self.mission.status['message']
         self.assertIn('1 de 1', message)
         self.assertIn('hecho (verificado, al 2.º intento)', message)
+    @patch('collection_mission.PICK_TRIES', 2)   # el tope; de verdad, 6 (23/12)
     async def test_a_lemon_still_on_the_tree_after_two_picks_fails_without_a_third(self):
         a = (-520., 195., 140.)
         events, planned = await self.recolector_run([[[a]] * 3], count=1, misses=2)
@@ -620,6 +621,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         slow, message = await self.recolector_with_picks(['falló: sin cuentas'])
         self.assertEqual(slow, [False, False], message)
 
+    @patch('collection_mission.PICK_TRIES', 2)   # el tope; de verdad, 6 (23/12)
     async def test_two_empty_grips_do_not_try_a_third_time(self):
         slow, message = await self.recolector_with_picks(['falló: no agarró (pinza a 0.0 A)'] * 2)
         self.assertEqual(slow, [False, True], message)
@@ -862,7 +864,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
             else:
                 self.odom['x_m'] += value / 1000 * math.cos(self.odom['yaw_rad'])
                 self.odom['y_m'] += value / 1000 * math.sin(self.odom['yaw_rad'])
-        # las macetas iguales: el lidar simulado lee siempre 33 cm
+        # las macetas iguales: el lidar simulado lee siempre 50 cm
         self.addCleanup((same := patch('collection_mission.POT_DIAMETERS_MM', (297.,) * 3)).stop)
         same.start()
         return moves, patch.object(self.mission, 'drive_step', side_effect=drive)
@@ -887,6 +889,120 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         self.assertLess(math.hypot(self.odom['x_m'], self.odom['y_m']), .01, moves)       # de vuelta al inicio
         self.assertAlmostEqual(math.sin(self.odom['yaw_rad']), 0., places=3)
         self.assertGreater(math.cos(self.odom['yaw_rad']), 0.)
+
+    async def test_row_picks_from_farther_away_without_trimming_the_lidar(self):
+        # 23/12, usuario: 79 s acomodándose a 32-34 cm. Con el lidar a 42-58 escanea sin moverse; un limón a 53-63 cm de
+        # J1 se agarra desde ahí y uno más lejos pide la reubicación a 60. Rodear árbol sigue con lo suyo
+        near, far = (-575., 240., 140.), (-660., 250., 140.)   # 62 y 71 cm de J1
+        for meters, lemon, trimmed, radii in ((.49, near, False, []), (.43, near, False, []), (.57, near, False, []),
+                                              (.39, near, True, []), (.49, far, False, [600.])):
+            with self.subTest(meters=meters, lemon=lemon):
+                self.setUp()
+                self.navigation.planear.return_value = [('giro', 0.)]
+                self.control.snapshot.return_value['sources'].append(
+                    {'key': 'range_lidar_left', 'status': 'fresh', 'age_ms': 10,
+                     'value': {'kind': 'distance', 'meters': meters}})
+                moves, drive = self.row_drive()
+                asked, original = [], self.mission.reposition
+
+                async def spy(*args, **kwargs):
+                    asked.append(args[6])
+                    return await original(*args, **kwargs)
+                _, planned = await self.recolector_run([[[lemon]] * 3], trees=1, extra=(
+                    drive, patch.object(self.mission, 'reposition', side_effect=spy)))
+                message = self.mission.status['message']
+                self.assertEqual('después de 3 corrección(es)' in message, trimmed, message)   # el simulado no cambia
+                self.assertEqual(asked[:1], radii, message)
+                if lemon == near:
+                    self.assertEqual(planned, [(-575, 240)], message)
+
+    async def test_row_relocates_for_a_lemon_the_camera_cannot_see_ahead(self):
+        # 23/12, en el robot: girar para un limón dejó otro a 58 cm y ~48° adelante (la cámara no llega): se buscó sin
+        # reubicarse y se dio por perdido. Ahora: reubicación antes de medirlo
+        from collection_mission import MAX_BEARING_DEG, REPOSITION_BEARINGS_DEG, in_view
+        self.assertLess(REPOSITION_BEARINGS_DEG[1], MAX_BEARING_DEG)
+        ahead, ok = (-390., 432., 262.), (-527., 295., 194.)
+        self.assertEqual((in_view(ahead), in_view(ok)), (False, True))
+        order = []
+
+        async def reposition(owner, navigation, original, target, *args, **kwargs):
+            order.append(tuple(round(v) for v in target[:2]))
+            return None
+        moves, drive = self.row_drive()
+        _, planned = await self.recolector_run([[[ahead, ok]] * 3], trees=1, extra=(
+            drive, patch.object(self.mission, 'reposition', side_effect=reposition)))
+        self.assertEqual(planned[0], ok[:2], self.mission.status['message'])   # primero el que se ve bien
+        self.assertEqual(order[:1], [(-390, 432)])
+
+    def test_row_report_does_not_count_a_retried_pick_as_a_skipped_lemon(self):
+        from collection_mission import row_text
+        text = row_text([{'arbol': 1, 'lado': 'A', 'vistos': 2, 'cosechados': 1, 'salteados': ['salteado: x'],
+                          'notas': ['agarrado: hecho (verificado)', 'intento: falló: no agarró (se reintentó)']}])
+        self.assertEqual(text, 'Árbol 1 (lado A): vistos 2, cosechados 1, salteados 1 (salteado: x). agarrado: hecho '
+                               '(verificado); intento: falló: no agarró (se reintentó).')
+
+    async def test_an_empty_pick_insists_and_an_arm_failure_does_not(self):
+        # 23/12, usuario: que intente hasta agarrarlo; una falla del brazo, 2 veces como antes
+        from collection_mission import ARM_TRIES, PICK_TRIES
+        lemon = (-575., 240., 140.)
+        for failure, works_at, calls_expected, text in (
+                ('falló: no agarró (pinza a 0.0 A)', 4, 4, 'al 4.º intento'),
+                ('falló: no agarró (pinza a 0.0 A)', 99, PICK_TRIES, 'cosechados 0, salteados 1'),
+                ('falló: el brazo cortó', 99, ARM_TRIES, 'cosechados 0, salteados 1')):
+            with self.subTest(failure=failure, works_at=works_at):
+                self.setUp()
+                calls = []
+                _, drive = self.row_drive()
+
+                async def pick(owner, grasp, target, results):
+                    calls.append(self.mission.slow_entry)
+                    ok = len(calls) >= works_at
+                    results.append((target, 'hecho' if ok else failure))
+                    return int(ok)
+                views = [[[lemon]] * 3] * (1 + works_at) + [[[]] * 3] if works_at < 99 else [[[lemon]] * 3]
+                await self.recolector_run(views, trees=1, extra=(
+                    drive, patch.object(self.mission, 'pick_here', side_effect=pick)))
+                message = self.mission.status['message']
+                self.assertEqual(len(calls), calls_expected, message)
+                self.assertIn(text, message)
+                if 'no agarró' in failure:
+                    self.assertEqual(calls, [False] + [True] * (len(calls) - 1))   # después de la primera, más lento
+
+    async def test_row_an_empty_pick_that_works_the_second_time_is_not_a_skipped_lemon(self):
+        # 23/12, en el robot: el 2.º intento lo agarró y el informe decía «salteados: falló: no agarró»
+        lemon, calls = (-575., 240., 140.), []
+        moves, drive = self.row_drive()
+
+        async def pick(owner, grasp, target, results):
+            calls.append(target)
+            results.append((target, 'hecho' if len(calls) > 1 else 'falló: no agarró (pinza a 0.0 A)'))
+            return int(len(calls) > 1)
+        with patch('collection_mission.PICK_TRIES', 2):
+            await self.recolector_run([[[lemon]] * 3] * 3 + [[[]] * 3], trees=1, extra=(
+                drive, patch.object(self.mission, 'pick_here', side_effect=pick)))
+        message = self.mission.status['message']
+        self.assertIn('cosechados 1, salteados 0. agarrado: hecho (verificado, al 2.º intento); intento: falló', message)
+
+    def test_a_lemon_beside_the_trunk_is_not_beyond_it(self):
+        # 23/12, en el robot: el grande, a 61 cm y al lado del tronco, salió «del otro lado» con el Móvil girado 55°
+        from collection_mission import LIDAR_TO_TRUNK_MM, arm_to_world, beyond_trunk, world_to_arm
+        start = {'x_m': 0., 'y_m': 0., 'yaw_rad': 0.}
+        turned = {'x_m': .444, 'y_m': .25, 'yaw_rad': math.radians(54.8)}
+        for lidar in (450., 500., 550.):   # la lectura de esa corrida no quedó grabada: toda la franja
+            trunk = world_to_arm((*arm_to_world((-lidar - LIDAR_TO_TRUNK_MM, 191., 0.), start)[:2], 0.), turned)
+            self.assertFalse(beyond_trunk((-535., 269., 198.), trunk), lidar)
+        trunk = (-600., 200.)
+        self.assertTrue(beyond_trunk((-640., 215., 140.), trunk))    # justo detrás, en la misma dirección
+        self.assertFalse(beyond_trunk((-560., 190., 140.), trunk))   # justo delante
+        self.assertTrue(beyond_trunk((-740., 140., 140.), trunk))    # a 8 cm de costado, pero mucho más allá
+        self.assertFalse(beyond_trunk((-520., 282., 140.), (-550., -50.)))   # el tronco lejos de la línea de entrada
+
+    def test_row_zone_reaches_64_cm_and_the_other_modes_62(self):
+        from collection_mission import ROW_ZONE_FAR_MM, zone_reason
+        self.assertIn('muy lejos', zone_reason((630., 25., 450.)))
+        self.assertIsNone(zone_reason((630., 25., 450.), far=ROW_ZONE_FAR_MM))
+        self.assertIn('muy lejos', zone_reason((650., 25., 450.), far=ROW_ZONE_FAR_MM))
+        self.assertIn('muy cerca', zone_reason((480., 25., 450.), far=ROW_ZONE_FAR_MM))
 
     async def test_row_goes_back_to_the_row_line_when_the_harvest_left_it_to_one_side(self):
         # 2/12 noche, en el robot: las reubicaciones del árbol 1 lo corrieron hacia los árboles y avanzó paralelo: llegó
@@ -955,7 +1071,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         message = self.mission.status['message']
         self.assertEqual(self.mission.status['state'], 'FINALIZADO', message)
         self.assertEqual(planned, [(-570, 215), (-565, 230)], message)
-        self.assertIn('Árbol 2 (lado A): vistos 0, cosechados 0, salteados 0 (cortado durante escaneo: La visión', message)
+        self.assertIn('Árbol 2 (lado A): vistos 0, cosechados 0, salteados 0. cortado durante escaneo: La visión', message)
         self.assertLess(math.hypot(self.odom['x_m'], self.odom['y_m']), .01, moves)
 
     async def test_row_stops_when_the_arm_has_no_safe_way_to_rest(self):
@@ -1235,6 +1351,25 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.grasp.con_margen.call_args.args[2], (3., 44.01, 44.04))   # J1 desde 3°, no 2,92
         self.assertEqual(moves, [(3., 5.7, 63.4)])
 
+    async def test_arm_small_basket_stops_where_the_small_lemons_go(self):
+        # 23/12, usuario: botón «Canasta chica». Desde el reposo, por el camino sin atajo; plegado, solo gira J1
+        small, full = (95., 8., 84.), [(3., 8., 70.), (95., 8., 70.), (95., 8., 84.), (125.6, 8., 84.)]
+        for state, planned, expected, final in (
+                ('q=3.1,5.7,63.4', full, full[:3], 'FINALIZADO'), ('q=125.6,8.0,83.9', None, [small], 'FINALIZADO'),
+                ('q=95.0,8.0,84.0', None, [small], 'FINALIZADO'), ('q=3.1,5.7,63.4', None, None, 'RECUPERACION'),
+                ('q=3.1,5.7,63.4', full[-1:], None, 'RECUPERACION')):   # un camino que no pasa por ahí: no se usa
+            self.control.snapshot.return_value = {'arm_state': state + ';e=4,4,4;c=111', 'sources': []}
+            with self.subTest(state=state, planned=planned), self.planners():
+                self.grasp.tramos_canasta, self.grasp.DESPLEGAR = lambda points: [('a la canasta', points)], small
+                with patch.object(self.mission, 'plan', new=AsyncMock(return_value=planned)), \
+                        patch.object(self.mission, 'run_task', new=AsyncMock()) as task:
+                    self.mission.start_return('operator', None, arm_only=True, basket='chica')
+                    while self.mission.active:
+                        self.mission.heartbeat('operator')
+                        await asyncio.sleep(.01)
+            self.assertEqual(self.mission.snapshot()['state'], final, self.mission.snapshot())
+            self.assertEqual([c.args[2] for c in task.await_args_list], [[('a la canasta', expected)]] if expected else [])
+
     async def test_arm_basket_moves_only_the_arm_and_does_not_open_the_gripper(self):
         # 22/12: botón «A la canasta» del mando manual
         for path, state in (([(3., 8., 70.), (95., 8., 84.), (125.6, 8., 84.)], 'FINALIZADO'), (None, 'RECUPERACION')):
@@ -1416,7 +1551,7 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
             await self.grasp_with_marker((40., 0., 0.), 'corregir')
         self.assertEqual([c for c in self.control.arm.sent if c.startswith(('mvp', 'pz'))], ['mvp 20.00 20.00 80.00'])
 
-    async def pick_with_current(self, *amps):
+    async def pick_with_current(self, *amps, length=None, plan_end=None):
         """23/12: un agarre con `amps` en cada control (al salir del árbol, antes de soltar); None = sin ia."""
         readings, original_grip = list(amps), self.mission.grip
         current = [None]
@@ -1431,6 +1566,10 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
         self.control.snapshot.side_effect = state
         plan = [('servo', 'pz a'), ('entrar de frente', [(20, 30, 60)]), ('servo', 'pz 1200'), ('tirar', [(20, 28, 62)]),
                 ('salir de frente', [(20, 25, 70)]), ('servo', 'mn 0'), ('a la canasta', [(90, 8, 84)]), ('servo', 'pz a')]
+        if plan_end is not None:
+            plan[-2:] = plan_end
+        self.original.DESPLEGAR, self.original.CANASTA = (95., 8., 84.), (125.6, 8., 84.)
+        self.mission.sizes = {} if length is None else {(-520., 195., 140.): length}
         results = []
         with (patch.object(self.mission, 'grasp_plan', new=AsyncMock(return_value=(plan, []))),
               patch.object(self.mission, 'grip', new=grip),
@@ -1446,16 +1585,53 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn('mv 90.00 8.00 84.00', sent)
 
     async def test_a_held_or_doubtful_lemon_goes_to_the_basket(self):
-        # 1,0-1,5 A, sin dato o fuera de escala: como antes, decide la visión
-        for amps in ((2.25, 1.84), (1.2, 1.2), (None, None), (18.35, 18.35)):
+        # 0,2-1,0 A, sin dato o fuera de escala: decide la visión. 0,71: el chico del 23/12, agarrado
+        for amps in ((2.25, 1.84), (1.54, .71), (.45, .3), (None, None), (18.35, 18.35)):
             with self.subTest(amps=amps):
                 self.control.arm, self.angles[:] = FakeArm(angles=self.angles), [3., 5.7, 63.4]
                 picked, result, sent, rests = await self.pick_with_current(*amps)
                 self.assertEqual((picked, result, rests), (1, 'hecho', 0))
                 self.assertEqual(sent[-2:], ['mv 90.00 8.00 84.00', 'pz a'])
 
+    async def test_a_small_lemon_is_dropped_in_its_own_place(self):
+        # 23/12, usuario: chicos en DESPLEGAR; grandes o sin medir, en la canasta de siempre. Después sigue a la canasta
+        folded, basket = ('plegar', [(37., 8., 84.)]), ('a la canasta', [(125.6, 8., 84.)])
+        turn = [('plegar', [(95., 8., 84.)]), basket]   # el otro camino de punta: ya pasa por DESPLEGAR
+        small, big = 'mv 95.00 8.00 84.00', 'mv 125.60 8.00 84.00'
+        for length, end, tail in ((52., [folded, basket], ['mv 37.00 8.00 84.00', small, 'pz a', big]),
+                                  (52., turn, [small, 'pz a', big]),
+                                  (70., [folded, basket], ['mv 37.00 8.00 84.00', big, 'pz a']),
+                                  (None, [folded, basket], ['mv 37.00 8.00 84.00', big, 'pz a'])):
+            with self.subTest(length=length, end=end):
+                self.control.arm, self.angles[:] = FakeArm(angles=self.angles), [3., 5.7, 63.4]
+                picked, result, sent, _ = await self.pick_with_current(1.6, 1.5, length=length, plan_end=end + [('servo', 'pz a')])
+                self.assertEqual((picked, sent[-len(tail):]), (1, tail))
+                self.assertEqual(result, {52.: 'hecho, chico de 52 mm', 70.: 'hecho, grande de 70 mm', None: 'hecho'}[length])
+
+    async def test_a_small_lemon_lost_on_the_way_is_reported_with_its_size(self):
+        end = [('plegar', [(37., 8., 84.)]), ('a la canasta', [(125.6, 8., 84.)]), ('servo', 'pz a')]
+        _, result, _, _ = await self.pick_with_current(1.6, 0., length=52., plan_end=end)
+        self.assertTrue(result.startswith('hecho, pero se soltó antes de abrir (pinza a 0.0 A)'), result)
+        self.assertTrue(result.endswith('chico de 52 mm'), result)
+
+    async def test_the_size_comes_from_the_images_of_the_measurement(self):
+        stamps = iter(range(10 ** 9, 10 ** 9 + 1000))
+        lengths = iter([52., 51., 66., 52.] + [52.] * 100)
+        self.mission.stereo = Mock()
+        self.mission.stereo.target_frame.side_effect = lambda: (next(stamps), 'camera', [
+            {'x_m': .1, 'y_m': 0., 'z_m': .8, 'length_mm': next(lengths)}, {'x_m': -.1, 'y_m': 0., 'z_m': .8}])
+        grasp = Mock(AGRUPAR_MM=35., DISPERSION_MAX=10., MIN_POSICIONES=2)
+        grasp.limon_de_cara.side_effect = lambda tf, face, n, spread: tuple(float(v) for v in face)
+
+        async def frames(owner, enough=None):
+            return await self.mission.collect_frames(5., lambda: None, enough=lambda f: len(f) >= 4)
+        with patch.object(self.mission, 'measure_frames', new=frames):
+            lemons = await self.mission.measure_lemons('o', grasp, 'tf')
+        self.assertEqual(len(lemons), 2)
+        self.assertEqual(self.mission.sizes, {(100., 0., 800.): 52.})   # el otro, sin medida: con los grandes
+
     async def test_a_lemon_lost_before_the_basket_is_reported(self):
-        picked, result, sent, _ = await self.pick_with_current(2.3, 0.2)
+        picked, result, sent, _ = await self.pick_with_current(2.3, 0.05)
         self.assertEqual((picked, sent[-1]), (1, 'pz a'))
         self.assertTrue(result.startswith('hecho, pero se soltó'), result)
 

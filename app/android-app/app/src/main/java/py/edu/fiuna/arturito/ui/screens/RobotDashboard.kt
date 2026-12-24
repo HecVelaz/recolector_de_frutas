@@ -152,13 +152,7 @@ fun RobotDashboard(bridge: BridgeConnection, alertSound: Boolean = true, onAlert
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically) {
                         Text(label)
-                        val value = reading?.value?.asJsonObject
-                        val range = when (value?.get("kind")?.asString) {
-                            "distance" -> String.format(Locale.getDefault(), "%.0f cm", value.get("meters").asDouble * 100)
-                            "out_of_range" -> "Fuera de alcance"
-                            else -> reading?.statusLabel ?: "Sin lectura"
-                        }
-                        StatusLight(range, reading.signal(bridge.connected))
+                        StatusLight(rangeText(reading), reading.signal(bridge.connected))
                     }
                 }
                 HorizontalDivider()

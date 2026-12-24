@@ -17,6 +17,8 @@ MAX_JPEG_BYTES = 1_048_576
 LEMON_RADIUS_M = .025          # limón de juguete de 5 cm (punta.RADIO_LIMON)
 MARK_COLOR = (0, 255, 255)     # BGR: amarillo (grande o sin clasificar)
 SMALL_COLOR = (255, 0, 255)    # BGR: magenta (chico)
+LEMON_HSV_LOW, LEMON_HSV_HIGH = (18, 100, 90), (35, 255, 255)   # amarillo (H de OpenCV, 0-179); probado solo en el lab
+LEMON_MIN_FILL, LEMON_MIN_SOLID = .22, .88   # mancha / caja y mancha / su contorno convexo
 JPEG_QUALITY = 70
 
 
@@ -101,6 +103,25 @@ def draw_boxes(cv2, image, boxes):
         cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, .55, (0, 0, 0), 4, cv2.LINE_AA)
         cv2.putText(image, label, origin, cv2.FONT_HERSHEY_SIMPLEX, .55, (255, 120, 0), 1, cv2.LINE_AA)
     return image
+
+
+def lemon_length_px(cv2, np, picture, box):
+    """23/12: largo [px] de la mancha amarilla más grande dentro de la caja de YOLO (u, v, ancho, alto, ...), o None si no
+    hay una entera: chica para la caja o recortada (hojas adelante). Los limones de la demo son amarillos."""
+    u, v, w, h = box[:4]
+    x, y = max(0, int(u - w / 2)), max(0, int(v - h / 2))
+    crop = picture[y:int(v + h / 2) + 1, x:int(u + w / 2) + 1]
+    if min(crop.shape[:2]) < 8:
+        return None
+    mask = cv2.inRange(cv2.cvtColor(crop, cv2.COLOR_BGR2HSV), LEMON_HSV_LOW, LEMON_HSV_HIGH)
+    mask = cv2.morphologyEx(mask, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    blob = max(cv2.findContours(mask, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea, default=None)
+    if blob is None:
+        return None
+    area = cv2.contourArea(blob)
+    if area < LEMON_MIN_FILL * w * h or area < LEMON_MIN_SOLID * cv2.contourArea(cv2.convexHull(blob)):
+        return None
+    return max(cv2.minAreaRect(blob)[1])
 
 
 def image_to_bgr(cv2, np, image):
