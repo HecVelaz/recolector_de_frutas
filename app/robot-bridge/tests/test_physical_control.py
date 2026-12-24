@@ -1,4 +1,5 @@
 import asyncio
+import copy
 import unittest
 from unittest.mock import Mock, patch
 from pydantic import ValidationError
@@ -56,6 +57,144 @@ class PhysicalControlTest(unittest.IsolatedAsyncioTestCase):
         self.arm.send.assert_not_called()
         self.arm.exclusive.return_value = True
         self.assertTrue(self.control.hold_orphan())
+
+    def mission(self, speed=0.):
+        """Una misión en marcha con el Móvil armado (quieto si speed es 0). Devuelve la salida de velocidad."""
+        output = Mock()
+        self.base.new_session.side_effect = lambda: BaseSession(
+            output, request_arm=self.base.request_arm, request_disarm=self.base.request_disarm, clock=lambda: self.now)
+        self.set_base_state('ARMADA modo=v/w seguridad=ok')
+        self.odom['value'] = {'linear_m_s': speed, 'angular_rad_s': 0., 'x_m': 1., 'y_m': 2., 'yaw_rad': .5}
+        control = self.control
+        control.observed = lambda: copy.deepcopy(self.evidence)   # como el puente: una copia en cada lectura
+        control.owner, control.mode, control.autonomous = 'm', 'combined', True
+        control.deadline = control.input_deadline = float('inf')
+        control.trial = control.base.new_session()
+        control.trial.state, control.trial.last_zero_at = BaseSessionState.ARMED, self.now
+        control.tick()
+        self.assertEqual(control.owner, 'm')
+        return output
+
+    def silence(self, seconds):
+        """La S3 lleva `seconds` sin mandar nada: a los 3 s la telemetría vence y se queda sin valores."""
+        self.now += seconds
+        for source in self.evidence['sources']:
+            if source['key'] != 'arm':
+                source['age_ms'] = round(seconds * 1000)
+                if seconds > 3:
+                    source.update(status='stale', value=None)
+        if seconds > 3:
+            self.evidence.update(base_state=None, battery_voltage=None)
+
+    def back(self, state='DESARMADA modo=parado seguridad=sin comandos', **odom):
+        for source in self.evidence['sources']:
+            source.update(status='fresh', age_ms=3, value=0)
+        self.odom['value'] = {'linear_m_s': 0., 'angular_rad_s': 0., 'x_m': 1., 'y_m': 2., 'yaw_rad': .5} | odom
+        self.evidence['battery_voltage'] = 11.2
+        self.now += .1
+        self.set_base_state(state)
+
+    def test_a_mission_waits_for_the_silent_base_board_and_arms_it_again(self):
+        # 24/12: dos misiones cortadas por 2 s sin datos de la S3, con el Móvil quieto
+        for seconds in (.6, 4.):
+            with self.subTest(seconds):
+                self.setUp()
+                output, control = self.mission(), self.control
+                self.silence(.6)
+                control.tick()
+                self.assertTrue(control.waiting_base)
+                self.base.request_disarm.assert_called_once()
+                if seconds > 3:
+                    self.silence(seconds)
+                control.mission_velocity('m', .1, 0.)   # ni se manda a andar ni se corta
+                output.send.assert_not_called()
+                self.arm.send.assert_not_called()       # el brazo sigue con lo suyo
+                seen = {item['key']: item for item in control.snapshot()['sources']}
+                self.assertEqual((seen['odom']['value']['x_m'], seen['odom']['age_ms']), (1., 3))   # los últimos buenos
+                self.assertEqual(seen['arm'], next(s for s in self.evidence['sources'] if s['key'] == 'arm'))
+                self.base.exclusive.return_value = False   # los datos vuelven antes que la suscripción a /cmd_vel
+                self.back()
+                control.mission_velocity('m', 0., 0.)
+                self.base.exclusive.return_value = True
+                battery = next(s for s in self.evidence['sources'] if s['key'] == 'battery')
+                battery['age_ms'] = round((self.now - control.base_lost) * 1000) + 50   # de antes: vencería al rearmar
+                control.mission_velocity('m', 0., 0.)
+                self.base.request_arm.assert_not_called()
+                for state in ('DESARMADA modo=parado seguridad=sin comandos', 'ARMADA modo=parado seguridad=sin comandos',
+                              'ARMADA modo=parado seguridad=ok'):
+                    self.assertTrue(control.waiting_base)
+                    self.back(state)
+                    control.mission_velocity('m', 0., 0.)
+                self.base.request_arm.assert_called_once()
+                self.assertFalse(control.waiting_base)
+                self.assertEqual(self.base.request_disarm.call_count, 1)
+                control.mission_velocity('m', .1, 0.)
+                output.send.assert_called_once_with(.1, 0.)
+                self.assertEqual(control.owner, 'm')
+
+    def test_if_the_base_board_goes_silent_again_while_arming_it_keeps_waiting(self):
+        self.mission()
+        control = self.control
+        self.silence(.6)
+        control.tick()
+        self.back()
+        control.mission_velocity('m', 0., 0.)
+        self.base.request_arm.assert_called_once()   # rearmando
+        for source in self.evidence['sources']:
+            source['age_ms'] = 600 if source['key'] != 'arm' else 3
+        control.mission_velocity('m', 0., 0.)
+        self.assertEqual((control.owner, control.waiting_base, control.trial), ('m', True, None))
+        for state in ('DESARMADA modo=parado seguridad=sin comandos', 'ARMADA modo=parado seguridad=sin comandos',
+                      'ARMADA modo=parado seguridad=ok'):
+            self.back(state)
+            control.mission_velocity('m', 0., 0.)
+        self.assertEqual((control.owner, control.waiting_base), ('m', False))
+
+    def test_the_wait_for_the_base_board_ends_in_a_stop(self):
+        def seta():   # la S3 la informa, pero con la seta apretada la IMU y los ultrasonidos siguen sin dar datos
+            next(s for s in self.evidence['sources'] if s['key'] == 'base')['age_ms'] = 3
+            self.set_base_state('DESARMADA modo=parado seguridad=EMERGENCIA (seta) SETA')
+
+        def arm_silent():
+            next(s for s in self.evidence['sources'] if s['key'] == 'arm')['age_ms'] = 700
+
+        def arm_lost():
+            self.evidence['arm_state'] = 'q=0,0,0;e=0,0,0;c=000;fc=000;pz=-1;mn=-1'
+        cases = {'no vuelve': (lambda: self.silence(10.), 'no volvió'), 'seta': (seta, 'BASE_CRITICAL_FLAG'),
+                 'brazo callado': (arm_silent, 'brazo vencido'), 'brazo sin referencia': (arm_lost, 'referencia'),
+                 'otro programa manda el brazo': (lambda: setattr(self.arm.exclusive, 'return_value', False), 'otro mando'),
+                 'lo movieron': (lambda: self.back(x_m=1.03), 'se corrió'), 'S3 reiniciada': (lambda: self.back(yaw_rad=0.), 'se corrió'),
+                 'vuelve apretando un bumper': (lambda: (self.back(), next(
+                     s for s in self.evidence['sources'] if s['key'] == 'bumpers').update(value=1)), 'BUMPER')}
+        for name, (happens, reason) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                self.mission()
+                self.silence(.6)
+                self.control.tick()
+                self.assertTrue(self.control.waiting_base)
+                happens()
+                self.control.tick()
+                self.assertIsNone(self.control.owner)
+                self.assertFalse(self.control.waiting_base)
+                self.assertIn(reason, str(self.control.last_stop[1]))
+                self.arm.send.assert_called_with('s')
+                self.base.request_arm.assert_not_called()
+
+    def test_only_a_mission_with_the_mobile_at_rest_waits_for_the_base_board(self):
+        def driving():
+            self.control.motion = True
+
+        def manual():
+            self.control.autonomous = False
+        for name, speed, change in (('andando', 0., driving), ('frenando', .02, lambda: None), ('manual', 0., manual)):
+            with self.subTest(name):
+                self.setUp()
+                self.mission(speed)
+                change()
+                self.silence(.6)
+                self.control.tick()
+                self.assertIsNone(self.control.owner)
 
     async def test_manual_prepares_mobile_and_verifies_zero_before_enabling(self):
         output, request_arm = Mock(), Mock()

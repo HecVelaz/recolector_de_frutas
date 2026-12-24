@@ -1172,6 +1172,9 @@ class CollectionMission:
         done, limit = 0., monotonic() + 20. + 2 * sweep * radius / ARC_M_S
         best, moved_at = 0., monotonic()
         while monotonic() < limit:
+            waited = await self.wait_base(owner)
+            if waited:
+                limit, moved_at = limit + waited, monotonic()
             snapshot = self.control.snapshot()
             odom = source_value(snapshot, 'odom')
             if not odom:
@@ -1558,6 +1561,19 @@ class CollectionMission:
             self.cycle(owner)
             await asyncio.sleep(.05)
 
+    async def wait_base(self, owner):
+        """24/12: con la S3 callada (physical_control la espera y la rearma) no se manda a andar al Móvil. Los segundos que
+        esperó."""
+        if self.control.waiting_base is not True:
+            return 0.
+        doing, start = self.status['message'], monotonic()
+        self.update('NAVEGANDO', 'La placa del Móvil dejó de dar datos: espero a que vuelva.')
+        while self.control.waiting_base is True:
+            self.cycle(owner)
+            await asyncio.sleep(.05)
+        self.update('NAVEGANDO', doing)
+        return monotonic() - start
+
     async def wait_front(self, owner, snapshot, turning=False):
         """Con algo adelante (avoid) espera quieto y devuelve los segundos que esperó (0: no había nada); si a los
         OBSTACLE_WAIT_S sigue ahí, Blocked."""
@@ -1590,6 +1606,9 @@ class CollectionMission:
         limit = monotonic() + 24.
         best, moved_at = 0., monotonic()   # lo más que avanzó en el sentido pedido, y cuándo
         while monotonic() < limit:
+            waited = await self.wait_base(owner)
+            if waited:
+                limit, moved_at = limit + waited, monotonic()
             snapshot = self.control.snapshot()
             sample = source_value(snapshot, 'odom' if kind == 'recto' else 'imu')
             if not sample:

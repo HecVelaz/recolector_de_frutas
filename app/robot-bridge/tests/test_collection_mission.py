@@ -1347,6 +1347,28 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
             'Obstáculo adelante a 34 cm: esperando que se despeje.',
             'Frente despejado, sigue. Volviendo al inicio: 20 cm en recto.'])
 
+    async def test_the_mobile_does_not_start_until_its_board_gives_data_again(self):
+        # 24/12: la S3 se calla 2-3 s y physical_control la espera; ese rato no cuenta como estar trabado
+        for kind, value in (('recto', 200.), ('giro', 30.), ('arco', 20.)):
+            with self.subTest(kind):
+                orders = self.front([], 1.)
+                obey = self.control.mission_velocity.side_effect
+                self.control.waiting_base = True
+
+                def velocity(owner, linear, angular):
+                    obey(owner, linear, angular)
+                    self.control.waiting_base = len(orders) < 8
+                self.control.mission_velocity.side_effect = velocity
+                self.mission.update('NAVEGANDO', 'Avanzando.')
+                with patch('collection_mission.STALL_S', .2):
+                    if kind == 'arco':
+                        await self.mission.drive_arc('mision', (0., 1.), math.radians(value), 1.)
+                    else:
+                        await self.mission.drive_step('mision', kind, value)
+                self.assertFalse(any(linear or angular for _, linear, angular in orders[:8]))
+                self.assertTrue(any(orders[8][1:]))
+                self.assertEqual(self.mission.status['message'], 'Avanzando.')
+
     async def test_turning_on_the_spot_waits_only_for_what_the_base_would_touch(self):
         from collection_mission import Blocked
         orders = self.front([], .26)   # 24/12: 26-33 cm en un giro de esa noche; la punta no llega

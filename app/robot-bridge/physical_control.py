@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import math
 import re
 import time
 from threading import Lock
@@ -12,11 +13,17 @@ from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
 
 from base_session import BaseSession, BaseSessionState
-from control_gate import MAX_AGE_BY_SOURCE_MS, evaluate, trusted_client
+from control_gate import MAX_AGE_BY_SOURCE_MS, REQUIRED, evaluate, trusted_client
 from ros_base_output import MAX_ANGULAR_RAD_S, MAX_MANUAL_DUTY_PERCENT, MAX_PHYSICAL_LINEAR_M_S
 
 
 Mode = Literal['base', 'arm', 'combined', 'homing']
+# 24/12: la S3 pierde el enlace cada 7-14 min y vuelve sola en 2-3 s, desarmada; esa noche cortó 2 de 3 misiones. Con el Móvil
+# quieto no es peligroso (el firmware ya lo frenó y el brazo va por la otra placa): la misión espera hasta BASE_LOST_S y lo rearma.
+# 10 s: lo que ya se esperaba a mano («muda», ESTADO). Detectar el corte lleva 1,5 s, y la batería llega recién a 1 Hz.
+BASE_LOST_S = 10.
+BASE_LOST_SHIFT_M, BASE_LOST_SHIFT_RAD = .02, math.radians(2.)   # más que esto al volver: lo movieron o la S3 se reinició
+SILENT = ('_TOO_OLD', '_NOT_FRESH')
 ArmMotion = Literal['j1+', 'j1-', 'j2+', 'j2-', 'j3+', 'j3-']
 BaseMotion = Literal['forward', 'backward', 'left', 'right']
 ServoMotion = Literal['gripper_open', 'gripper_close', 'wrist_left', 'wrist_center', 'wrist_right']
@@ -226,9 +233,17 @@ class RosArmLink:
         self.publisher.publish(self.message(data=command))
 
 
+def odometry(evidence):
+    return next((item['value'] for item in (evidence or {}).get('sources', []) if item['key'] == 'odom'), None)
+
+
+def stationary(odom):
+    return bool(odom) and abs(odom['linear_m_s']) <= .005 and abs(odom['angular_rad_s']) <= .02
+
+
 class PhysicalControl:
     def __init__(self, snapshot, base, arm, clock=monotonic, home_marker=None):
-        self.snapshot, self.base, self.arm, self.clock = snapshot, base, arm, clock
+        self.observed, self.base, self.arm, self.clock = snapshot, base, arm, clock
         self.owner = self.mode = self.deadline = self.input_deadline = self.trial = self.motion = None
         self.awaiting_neutral = False
         self.last_sequence = None
@@ -246,6 +261,22 @@ class PhysicalControl:
         self.arm_motion = None
         self.using_duty = False
         self.orphan_checked = False
+        self.base_lost = None          # desde cuándo la S3 no da datos en una misión con el Móvil quieto
+        self.last_good = None          # la última evidencia con todo en orden
+
+    @property
+    def waiting_base(self):
+        return self.base_lost is not None
+
+    def snapshot(self):
+        """La evidencia de ahora; con la S3 callada (waiting_base), con los últimos datos buenos del Móvil, que está quieto."""
+        seen = self.observed()
+        if not self.waiting_base:
+            return seen
+        good = self.last_good
+        return {**seen, 'base_state': good['base_state'], 'battery_voltage': good['battery_voltage'],
+                'sources': [item for item in seen['sources'] if item['key'] == 'arm']
+                + [item for item in good['sources'] if item['key'] != 'arm']}
 
     def hold_orphan(self):
         """24/12 (de la versión de Pablo): al arrancar el puente, si el brazo se mueve sin que nadie lo mande (el puente anterior
@@ -272,7 +303,7 @@ class PhysicalControl:
         return not self.home_unverified and bool(REFERENCED.search(state or ''))
 
     def blockers(self, mode, *, starting=False, evidence=None):
-        evidence = evidence if evidence is not None else self.snapshot()
+        evidence = evidence if evidence is not None else self.observed()
         base_state = evidence.get('base_state')
         fields = (base_state or '').split()
         drive = mode in ('base', 'combined')
@@ -290,46 +321,105 @@ class PhysicalControl:
         if mode != 'base':
             if not drive and not starting and not BaseSession.stopped_base(base_state, False):
                 reasons.append('El Móvil dejó de estar detenido')
-            sources = {item['key']: item for item in evidence.get('sources', [])}
-            arm = sources.get('arm', {})
-            age = arm.get('age_ms')
-            text = evidence.get('arm_state') or ''
-            if arm.get('status') != 'fresh' or not isinstance(age, int) or age > MAX_AGE_BY_SOURCE_MS['arm']:
-                reasons.append('Estado del brazo vencido')
-            if self.arm_motion and not self.arm_ready(text):
-                reasons.append('El brazo perdió su referencia')
-            if self.autonomous and not self.arm_ready(text):
-                reasons.append('El brazo perdió su referencia durante la recolección')
-            states = JOINT_STATES.search(text)
-            # Al soltar, el firmware frena pasando por 1 (y 2) hasta 0,6 s antes de quedar en 4 (medido 23/11)
-            allowed = '012345' if self.arm_motion or self.clock() < self.arm_settling_until else '0234'
-            if mode == 'homing' and self.home_started is not None:
-                # 23/11: la recuperación puede ir al reposo coordinado (mv: estado 5), como el reposo final
-                allowed = ('012345' if self.park_started is not None or self.home_recovery is not None
-                           or self.home_lift is not None else '012346')
-            if self.autonomous:
-                allowed = '012345'
-            # Quieto, "1 yendo" es la corrección del sostén cuando algo corre la articulación (al manejar la base en
-            # combinado, 23/11): vale hasta ARM_HOLD_CORRECTION_S; más tiempo es una articulación que no vuelve.
-            correcting = bool(states) and '1' in states.groups() and '1' not in allowed
-            if not correcting:
-                self.arm_correcting_since = None
-            elif self.arm_correcting_since is None:
-                self.arm_correcting_since = self.clock()
-            if correcting and self.clock() - self.arm_correcting_since <= ARM_HOLD_CORRECTION_S:
-                allowed += '1'
-            if not states or any(state not in allowed for state in states.groups()):
-                reasons.append('Brazo ocupado o en estado inválido')
-            # Menos en el homing del firmware (lo toca rápido, se aleja y lo toma despacio) y con el joystick del brazo
-            # (para alejarla a mano)
-            firmware_homing = (mode == 'homing' and self.home_started is not None and self.home_recovery is None
-                               and self.home_lift is None and self.park_started is None)
-            angles = ANGLES.search(text)
-            if (mode != 'arm' and not firmware_homing and SWITCH_J1.search(text) and angles
-                    and float(angles.group(1)) > J1_SWITCH_MAX_Q):
-                reasons.append(f'J1 aprieta su final de carrera con el encoder en {float(angles.group(1)):.0f}°: '
-                               'saltó la correa. Bajá J2 y J3 con el joystick y hacé el homing')
+            reasons += self.arm_blockers(mode, evidence)
         return reasons
+
+    def arm_blockers(self, mode, evidence):
+        reasons = []
+        sources = {item['key']: item for item in evidence.get('sources', [])}
+        arm = sources.get('arm', {})
+        age = arm.get('age_ms')
+        text = evidence.get('arm_state') or ''
+        if arm.get('status') != 'fresh' or not isinstance(age, int) or age > MAX_AGE_BY_SOURCE_MS['arm']:
+            reasons.append('Estado del brazo vencido')
+        if self.arm_motion and not self.arm_ready(text):
+            reasons.append('El brazo perdió su referencia')
+        if self.autonomous and not self.arm_ready(text):
+            reasons.append('El brazo perdió su referencia durante la recolección')
+        states = JOINT_STATES.search(text)
+        # Al soltar, el firmware frena pasando por 1 (y 2) hasta 0,6 s antes de quedar en 4 (medido 23/11)
+        allowed = '012345' if self.arm_motion or self.clock() < self.arm_settling_until else '0234'
+        if mode == 'homing' and self.home_started is not None:
+            # 23/11: la recuperación puede ir al reposo coordinado (mv: estado 5), como el reposo final
+            allowed = ('012345' if self.park_started is not None or self.home_recovery is not None
+                       or self.home_lift is not None else '012346')
+        if self.autonomous:
+            allowed = '012345'
+        # Quieto, "1 yendo" es la corrección del sostén cuando algo corre la articulación (al manejar la base en
+        # combinado, 23/11): vale hasta ARM_HOLD_CORRECTION_S; más tiempo es una articulación que no vuelve.
+        correcting = bool(states) and '1' in states.groups() and '1' not in allowed
+        if not correcting:
+            self.arm_correcting_since = None
+        elif self.arm_correcting_since is None:
+            self.arm_correcting_since = self.clock()
+        if correcting and self.clock() - self.arm_correcting_since <= ARM_HOLD_CORRECTION_S:
+            allowed += '1'
+        if not states or any(state not in allowed for state in states.groups()):
+            reasons.append('Brazo ocupado o en estado inválido')
+        # Menos en el homing del firmware (lo toca rápido, se aleja y lo toma despacio) y con el joystick del brazo
+        # (para alejarla a mano)
+        firmware_homing = (mode == 'homing' and self.home_started is not None and self.home_recovery is None
+                           and self.home_lift is None and self.park_started is None)
+        angles = ANGLES.search(text)
+        if (mode != 'arm' and not firmware_homing and SWITCH_J1.search(text) and angles
+                and float(angles.group(1)) > J1_SWITCH_MAX_Q):
+            reasons.append(f'J1 aprieta su final de carrera con el encoder en {float(angles.group(1)):.0f}°: '
+                           'saltó la correa. Bajá J2 y J3 con el joystick y hacé el homing')
+        return reasons
+
+    def lose_base(self, reasons):
+        """True si lo único que pasa es que la S3 se calló, en una misión y con el Móvil quieto: lo suelta y queda esperando."""
+        odom = odometry(self.last_good)
+        if not (self.autonomous and self.mode == 'combined' and not self.motion and stationary(odom)
+                and all(reason.endswith(SILENT) for reason in reasons)):
+            return False
+        self.base_lost = self.clock()
+        print(f'{time.strftime("%H:%M:%S")} [S3: sin datos con el Móvil quieto; la misión espera] {reasons}', flush=True)
+        trial, self.trial = self.trial, None
+        trial.stop()
+        return True
+
+    def recover_base(self, evidence):
+        """Con la S3 callada: por qué cortar, o [] si se puede seguir esperando. Cuando vuelve, rearma el Móvil como open()."""
+        if not self.arm.exclusive():
+            return ['Hay otro mando ROS activo o falta un controlador']
+        reasons = self.arm_blockers(self.mode, evidence)   # el brazo sigue trabajando: lo suyo corta como siempre
+        if reasons:
+            return reasons
+        reasons = self.blockers(self.mode, starting=True, evidence=evidence)
+        if 'BASE_CRITICAL_FLAG' in reasons:   # seta o vuelco
+            return reasons
+        if self.trial is not None and any(reason.endswith(SILENT) for reason in reasons):   # se calló otra vez, rearmándolo
+            trial, self.trial, self.base_lost = self.trial, None, self.clock()
+            trial.stop()
+        waited = self.clock() - self.base_lost
+        if self.trial is None:
+            # Todos los datos, de después del silencio: la batería (1 Hz) de antes vencía a mitad del rearmado y cortaba
+            back = all(isinstance(item['age_ms'], int) and item['age_ms'] < waited * 1000
+                       for item in evidence['sources'] if item['key'] in REQUIRED)
+            if not back or any(reason.endswith(SILENT) for reason in reasons) or not self.base.exclusive():
+                return [] if waited < BASE_LOST_S else [f'La S3 no volvió a dar datos en {BASE_LOST_S:.0f} s: revisá su cable']
+            if reasons:
+                return reasons
+            before, odom = odometry(self.last_good), odometry(evidence)
+            turn = odom['yaw_rad'] - before['yaw_rad']
+            if (math.hypot(odom['x_m'] - before['x_m'], odom['y_m'] - before['y_m']) > BASE_LOST_SHIFT_M
+                    or abs(math.atan2(math.sin(turn), math.cos(turn))) > BASE_LOST_SHIFT_RAD):
+                return ['El Móvil se corrió, o la S3 se reinició, mientras no daba datos']
+            state, _ = self.base.feedback()
+            if not (stationary(odom) and BaseSession.stopped_base(state, False)
+                    and BaseSession.stopped_base(evidence['base_state'], False)):   # todavía no llegó el desarmado
+                return [] if waited < BASE_LOST_S else ['El Móvil no confirmó la detención']
+            self.trial = self.base.new_session()
+            self.trial.begin(safe=True, base_state=state)
+        else:
+            self.trial.update(**self.base_feedback(starting=True))
+        if self.trial.state not in (BaseSessionState.ARMING, BaseSessionState.VERIFYING_ZERO, BaseSessionState.ARMED):
+            return reasons or ['El Móvil volvió a dar datos pero no confirmó el mando']
+        if self.trial.state == BaseSessionState.ARMED and not self.blockers(self.mode, evidence=evidence):
+            print(f'{time.strftime("%H:%M:%S")} [S3: volvió y el Móvil quedó rearmado a los {waited:.1f} s]', flush=True)
+            self.base_lost = None
+        return []
 
     def base_feedback(self, starting=False, *, safe=None):
         state, received_at = self.base.feedback()
@@ -391,6 +481,7 @@ class PhysicalControl:
         self.autonomous = False
         self.arm_motion = None
         self.using_duty = False
+        self.base_lost = self.last_good = None
         try:
             if trial is not None:
                 try:
@@ -413,10 +504,14 @@ class PhysicalControl:
         if now >= self.deadline:
             self.stop('Se perdió el enlace de mando. Volvé a habilitarlo cuando se conecte.')
             return
-        reasons = self.blockers(self.mode)
-        if reasons:
+        evidence = self.observed()
+        reasons = (self.recover_base(evidence) if self.waiting_base
+                   else self.blockers(self.mode, evidence=evidence))
+        if reasons and (self.waiting_base or not self.lose_base(reasons)):
             self.stop(reasons)
             return
+        if not self.waiting_base:
+            self.last_good = evidence
         if self.input_deadline is not None and now >= self.input_deadline:
             if self.autonomous:
                 self.stop('Se interrumpió el control de la recolección')
@@ -433,7 +528,7 @@ class PhysicalControl:
               and now - self.arm_sent_at >= ARM_REPEAT):
             self.arm.send(self.arm_motion)
             self.arm_sent_at = now
-        if self.mode in ('base', 'combined'):
+        if self.mode in ('base', 'combined') and not self.waiting_base:
             self.trial.update(**self.base_feedback(safe=True))
             if self.trial.state != BaseSessionState.ARMED:
                 self.stop('El controlador del Móvil dejó de confirmar que el mando está disponible.')
@@ -481,7 +576,8 @@ class PhysicalControl:
             prior, reason = self.last_stop
             raise RuntimeError(', '.join(reason) if prior == owner and isinstance(reason, list)
                                else reason if prior == owner and reason else 'Mando de recolección cerrado')
-        self.drive_base(linear, angular, 100, None)
+        if not self.waiting_base:   # con la S3 callada no se manda nada: la misión espera (wait_base)
+            self.drive_base(linear, angular, 100, None)
         now = self.clock()
         self.input_deadline = now + LEASE
         self.deadline = now + SESSION_LEASE
