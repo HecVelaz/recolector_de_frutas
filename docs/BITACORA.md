@@ -503,3 +503,9 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   puente, el brazo queda bloqueado tanto tiempo como se había usado; arreglo: `hubo_ = false` en `armar()`).
 - **Commits:** `dd867cf` acá, `de79578` en `pruebas-esp32` (rama `medir-ff-j3`) y `16c8666` en `vision_estereo`. Sin push. Para Mathias y Pablo, `~/Descargas/arturito_23dic.bundle`: los
   12 commits del 23/12, sin estas piezas; no subirlo a GitHub hasta cerrar H40.
+- **En la Pi (24/12, 00:38), con la seta apretada y sin mover nada:** repo sincronizado y, con respaldo `.antes_20261224_piezas`, `bridge.py`, `collection_mission.py` y
+  `physical_control.py` en el puente, `cinematica.py` en `~/scripts/20-brazo-coordinado/tools` y `detector_node.py` en `~/vision_estereo`. Mismo md5. Puente reiniciado, sin errores ni
+  comandos al brazo. No cambió firmware ni paquetes de ROS: no se flasheó ni se compiló.
+- **Planificador en la Pi:** 658 → 45 ms por plan (mediana de 5), con los mismos planes.
+- **Visto al sincronizar:** la IMU no mandaba ningún mensaje 5 min después de prender (`imu=SIN_DATOS`; la alimenta la S3, no los 12 V): revisar antes de mover la base. Al reiniciar el
+  puente la visión puede quedar lanzada dos veces, porque el viejo la prende al cerrarse (`bridge.py:249`): pasó en 6 de 186 reinicios. No explica H44 (el 23/12 fue una sola vez).

@@ -7,8 +7,8 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **Chicos y grandes en canastas distintas**, según el tamaño que mide la visión; insiste hasta 6 veces con cada limón.
 - **Filtro A de la distancia falsa: en la Pi** (`f0086d1` de `vision_estereo`); sin saltos con el limón quieto. **Falta con hojas atrás** (ahí puede ganar el fondo).
 - **Corte al mover la base:** no volvió en las 34 misiones que siguieron a sacar `/cmd_vel` de la grabación.
-- **24/12, solo en la notebook:** el Móvil corta si no avanza en 4 s, pinza vacía detectada al cerrar (H54), planificador 7 veces más rápido, brazo sostenido al relanzar
-  el puente e imagen anotada a pedido (H45). **Falta pasarlo a la Pi y probarlo.** Pablo y Mathias trabajan sobre versiones sin lo del 23/12.
+- **24/12, en la Pi desde las 00:38 y sin probar en el robot:** el Móvil corta si no avanza en 4 s, pinza vacía detectada al cerrar (H54), planificador de 658 a 45 ms por plan, brazo sostenido al relanzar
+  el puente e imagen anotada a pedido (H45). Pablo y Mathias trabajan sobre versiones sin lo del 23/12.
 - **Auditoría técnica hecha, casi todo sin corregir:** 57 hallazgos y plan en `auditoria/01_hallazgos.md` (los «H» de acá). Graves: H01, H02 (a confirmar) y H40.
 - **Siguiente:** H40 (falta el OK del usuario) y la maceta 2 de la Hilera (H30, corrección simulada). Orden en `PENDIENTES.md`, secciones 0 y 1.
 - **Riesgos:** falla B de la visión (el limón entero corrido ~7 cm, parece buena); falsos limones de YOLO; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
@@ -67,7 +67,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **Red `Galaxy`** en la Pi (prioridad 30) **y en el celular**, con datos móviles. Cambiar: `ssh -t … 'sudo bash ~/scripts/cambiar_wifi.sh <red>'`
   (vuelve sola si queda sin internet). Si están en redes distintas, va por un relay y corta. El laboratorio no sirve para mover el brazo.
 - **Puente** en `~/arturito-bridge-0.9.0` (Python `~/arturito-bridge-0.4.1/.venv`). **Cargar un cambio:** copiar (guardar `.antes_*`), `pkill -f
-  "^/home/r2d2/arturito-bridge-0.4.1/.venv/bin/python run_pi.py"` y `(nohup ./arrancar_pi.sh &)`. Suite: **209 OK** (23/12, en la notebook).
+  "^/home/r2d2/arturito-bridge-0.4.1/.venv/bin/python run_pi.py"` y `(nohup ./arrancar_pi.sh &)`. Suite: **218 OK** (24/12, en la notebook).
 - La visión se prende con la pantalla Visión y se apaga 30 s después de salir (o `~/scripts/vision.sh`).
 - **Agentes:** los relanza `vigilar_agentes.sh`. **Buzzer:** IO13; si queda sordo, `pkill -KILL` del nodo y relanzarlo.
 - **TFmini-S:** `/range/lidar_izq`, lectura ≈ D − 27,3 cm (macetas 2 y 3: 21 cm de diámetro a 14 cm del piso, MEDIR). **ACS712:** `ia` en `/brazo/estado`, 1,1-2,6 A con limón; escala MEDIR.
