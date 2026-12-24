@@ -4,8 +4,8 @@ Solo lo vigente. Lo hecho va a `BITACORA.md`; el detalle y lo viejo, en `PENDIEN
 paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fecha límite: **a confirmar**. Estado: `ESTADO.md`.
 
 ## 0. Auditoría: corregir de a uno (corrección y prueba de cada «H», en el informe)
-1. **H40, los ESP32 se comandan desde el mismo wifi:** regla de red en la Pi, la corre el usuario con `sudo`. **Falta su OK; va antes del
-   próximo push** (repo público). Después, corregir `CLAUDE.md`, `DECISIONES.md` y `CONDICIONES_CONTROL.md`.
+1. **H40, los ESP32 se comandan desde el mismo wifi:** regla de red en la Pi, la corre el usuario con `sudo`. **Ya es público**
+   (push del 24/12, con su OK): cerrarlo apenas esté la Pi; mientras, hotspot propio con contraseña. Después, corregir `CLAUDE.md`, `DECISIONES.md` y `CONDICIONES_CONTROL.md`.
 2. **Puente**, sin flashear: `s` mientras haya seta (H02), relanzarlo si se cae (H03), publicar desde otro hilo (H04), proteger los callbacks
    (H07) y no hacer homing con el brazo en la canasta (H05).
 3. **Misiones:** pasar `auditoria/simulaciones/` a los tests (H53); después, maceta corrida (H30), sentido del regreso (H29), límite de 24 s
