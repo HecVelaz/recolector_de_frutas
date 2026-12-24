@@ -167,8 +167,14 @@ CANOPY_MM = 120.                # limones a 10-14 cm del tronco (arbolito medido
 # marco odom y ese salto alrededor del árbol se hace por un círculo DETOUR_RIGHT_MM más afuera (a la derecha: lejos del
 # árbol); ningún camino pasa con el centro de giro a menos de OBSTACLE_CLEAR_MM de un objeto guardado. Sin camino: se
 # saltea la parada.
-OBSTACLE_M = .35
-OBSTACLE_WAIT_S = 5.
+# 24/12 (usuario: con algo a 36-41 cm lo tuvo que frenar con el bumper): para volver a arrancar pide OBSTACLE_GAP_M más de
+# lugar durante OBSTACLE_CLEAR_S; antes alcanzaba con una lectura de 35 cm. En las grabaciones: con 10 cm de más salteaba
+# un limón (la maceta a 42 cm) y con 5 s de espera cortaba la Hilera (alguien tardó 5,2 s en irse). Girando en el lugar
+# tampoco miraba: ahora espera con algo a menos de TURN_OBSTACLE_M (la punta de la base pasa a ~5 cm del sensor).
+OBSTACLE_M, TURN_OBSTACLE_M = .35, .15
+OBSTACLE_GAP_M, OBSTACLE_CLEAR_S = .05, 1.
+OBSTACLE_WAIT_S = 10.
+CLEARED = 'Frente despejado, sigue. '
 SENSOR_AHEAD_MM = 360.      # MEDIR: HC-SR04 del frente delante del centro de giro (tapa en T de 40 cm)
 OBSTACLE_RADIUS_MM = 150.   # supuesto: el sensor ve la cara de adelante, no el ancho
 DETOUR_RIGHT_MM = (500., 800.)
@@ -764,15 +770,16 @@ class CollectionMission:
             if odom is None:
                 raise RuntimeError('Falta odometría para avanzar')
             turn = math.degrees(math.atan2(math.sin(heading - odom['yaw_rad']), math.cos(heading - odom['yaw_rad'])))
-            if abs(turn) >= 1.5:
-                await self.drive_step(owner, 'giro', turn)
-                odom = source_value(self.control.snapshot(), 'odom') or odom
-            left = remaining(odom)
-            if left < 30.:
-                return
             self.run_until = max(self.run_until, monotonic() + 60.)
-            self.update('NAVEGANDO', f'{label}: {left / 10:.0f} cm en recto.')
             try:
+                if abs(turn) >= 1.5:
+                    await self.drive_step(owner, 'giro', turn)
+                    odom = source_value(self.control.snapshot(), 'odom') or odom
+                left = remaining(odom)
+                if left < 30.:
+                    return
+                self.run_until = max(self.run_until, monotonic() + 60.)
+                self.update('NAVEGANDO', f'{label}: {left / 10:.0f} cm en recto.')
                 await self.drive_step(owner, 'recto', left)
                 return
             except Blocked as blocked:
@@ -1162,26 +1169,17 @@ class CollectionMission:
             raise RuntimeError('Falta realimentación para el movimiento')
         start = math.dist(center, (odom['x_m'], odom['y_m']))
         last = math.atan2(odom['y_m'] - center[1], odom['x_m'] - center[0])
-        done, limit, waiting = 0., monotonic() + 20. + 2 * sweep * radius / ARC_M_S, None
+        done, limit = 0., monotonic() + 20. + 2 * sweep * radius / ARC_M_S
         best, moved_at = 0., monotonic()
         while monotonic() < limit:
             snapshot = self.control.snapshot()
             odom = source_value(snapshot, 'odom')
             if not odom:
                 raise RuntimeError('Se perdió la realimentación del Móvil')
-            if self.avoid and front_blocked(snapshot):
-                front = front_distance(snapshot)
-                self.cycle(owner)
-                if waiting is None:
-                    waiting = monotonic()
-                    self.update('NAVEGANDO', 'Obstáculo adelante en el arco: esperando que se despeje.')
-                elif monotonic() - waiting >= OBSTACLE_WAIT_S:
-                    raise Blocked('Objeto adelante en el arco', obstacle_point(odom, front))
-                limit += .05
-                moved_at = monotonic()
-                await asyncio.sleep(.05)
+            waited = await self.wait_front(owner, snapshot)
+            if waited:
+                limit, moved_at = limit + waited, monotonic()
                 continue
-            waiting = None
             polar = math.atan2(odom['y_m'] - center[1], odom['x_m'] - center[0])
             done += math.atan2(math.sin(polar - last), math.cos(polar - last))
             last = polar
@@ -1560,32 +1558,46 @@ class CollectionMission:
             self.cycle(owner)
             await asyncio.sleep(.05)
 
+    async def wait_front(self, owner, snapshot, turning=False):
+        """Con algo adelante (avoid) espera quieto y devuelve los segundos que esperó (0: no había nada); si a los
+        OBSTACLE_WAIT_S sigue ahí, Blocked."""
+        if not self.avoid or not front_blocked(snapshot, turning):
+            return 0.
+        doing, start, clear = self.status['message'].removeprefix(CLEARED), monotonic(), None
+        self.update('NAVEGANDO', f'Obstáculo adelante{front_text(snapshot)}: esperando que se despeje.')
+        while True:
+            self.cycle(owner)   # quieto (avanzar contra el bloqueo desarma la base)
+            await asyncio.sleep(.05)
+            snapshot, now = self.control.snapshot(), monotonic()
+            if front_blocked(snapshot, turning, OBSTACLE_GAP_M):
+                clear = None
+                if now - start >= OBSTACLE_WAIT_S:
+                    odom = source_value(snapshot, 'odom')
+                    if not odom:
+                        raise RuntimeError('Se perdió la realimentación del Móvil')
+                    raise Blocked(f'Objeto adelante{front_text(snapshot)}', obstacle_point(odom, front_distance(snapshot)))
+            elif clear is None:
+                clear = now
+            elif now - clear >= OBSTACLE_CLEAR_S:
+                self.update('NAVEGANDO', CLEARED + doing)
+                return now - start
+
     async def drive_step(self, owner, kind, value):
         initial = self.control.snapshot()
         first = source_value(initial, 'odom' if kind == 'recto' else 'imu')
         if not first:
             raise RuntimeError('Falta realimentación para el movimiento')
-        limit, waiting = monotonic() + 24., None
+        limit = monotonic() + 24.
         best, moved_at = 0., monotonic()   # lo más que avanzó en el sentido pedido, y cuándo
         while monotonic() < limit:
             snapshot = self.control.snapshot()
             sample = source_value(snapshot, 'odom' if kind == 'recto' else 'imu')
             if not sample:
                 raise RuntimeError('Se perdió la realimentación del Móvil')
-            if self.avoid and kind == 'recto' and value > 0 and front_blocked(snapshot):
-                front = front_distance(snapshot)
-                where = f' a {front * 100:.0f} cm' if front not in (None, math.inf) else ''
-                self.cycle(owner)   # quieto (avanzar contra el bloqueo desarma la base)
-                if waiting is None:
-                    waiting = monotonic()
-                    self.update('NAVEGANDO', f'Obstáculo adelante{where}: esperando que se despeje.')
-                elif monotonic() - waiting >= OBSTACLE_WAIT_S:
-                    raise Blocked(f'Objeto adelante{where}', obstacle_point(sample, front))
-                limit += .05
-                moved_at = monotonic()
-                await asyncio.sleep(.05)
+            waited = await self.wait_front(owner, snapshot, kind != 'recto') if kind != 'recto' or value > 0 else 0.
+            if waited:
+                limit, moved_at = limit + waited, monotonic()
                 continue
-            waiting = None
             if kind == 'recto':   # value < 0: atrás (solo al desandar el camino), más despacio
                 # 24/12: con la distancia sola, irse para el otro lado contaba como avance
                 measured = math.copysign(1., value) * ((sample['x_m'] - first['x_m']) * math.cos(first['yaw_rad'])
@@ -2403,10 +2415,18 @@ def front_distance(snapshot, key='range_front'):
     return value['meters'] if value.get('kind') == 'distance' else math.inf if value.get('kind') == 'out_of_range' else None
 
 
-def front_blocked(snapshot):
-    """Rodear árbol: no se puede avanzar (algo a menos de OBSTACLE_M, sin dato del frente o el firmware no deja)."""
+def front_text(snapshot):
     front = front_distance(snapshot)
-    return (front is None or front < OBSTACLE_M
+    return f' a {front * 100:.0f} cm' if front not in (None, math.inf) else ''
+
+
+def front_blocked(snapshot, turning=False, gap=0.):
+    """Rodear árbol e Hilera: no se puede avanzar (algo a menos de OBSTACLE_M, sin dato del frente o el firmware no deja)
+    o, turning, girar en el lugar (algo a menos de TURN_OBSTACLE_M). gap: m de más que pide para volver a arrancar."""
+    front = front_distance(snapshot)
+    if turning:
+        return front is not None and front < TURN_OBSTACLE_M + gap
+    return (front is None or front < OBSTACLE_M + gap
             or any(field.startswith('no_avanza') for field in (snapshot.get('base_state') or '').split()))
 
 
@@ -2415,7 +2435,7 @@ def obstacle_point(odom, front):
     radio supuesto."""
     # el ultrasonido solo cuenta si ve algo cerca; si frenó el bumper (no_avanza) con el ultrasonido viendo más lejos
     # (25/11, simulación: el árbol detrás a 79 cm), el objeto está pegado al frente
-    near = front if front is not None and front < OBSTACLE_M else 0.
+    near = front if front is not None and front < OBSTACLE_M + OBSTACLE_GAP_M else 0.
     ahead = near + (SENSOR_AHEAD_MM + OBSTACLE_RADIUS_MM) / 1000
     return (odom['x_m'] + ahead * math.cos(odom['yaw_rad']), odom['y_m'] + ahead * math.sin(odom['yaw_rad']))
 

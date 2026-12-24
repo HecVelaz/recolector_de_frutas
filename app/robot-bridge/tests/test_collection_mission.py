@@ -1311,10 +1311,58 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
                                                                   'value': dict(sample)}]}
         self.control.mission_velocity.side_effect = lambda owner, linear, angular: sample.update(
             x_m=sample['x_m'] + (.05 if linear else 0.))
-        with patch('collection_mission.STALL_S', .15), \
+        with patch('collection_mission.STALL_S', .15), patch('collection_mission.OBSTACLE_CLEAR_S', .1), \
                 patch('collection_mission.front_blocked', side_effect=[True] * 8 + [False] * 20):
             await self.mission.drive_step('mision', 'recto', 200.)
         self.assertGreaterEqual(sample['x_m'], .2)
+
+    def front(self, readings, then):
+        """Una lectura del ultrasonido por consulta (después, `then`) y la base que obedece: [(consulta, m/s, rad/s)]."""
+        self.mission.deadline = self.mission.run_until = float('inf')
+        self.mission.settle, self.mission.avoid = AsyncMock(), True
+        sample, orders, asked = dict(self.odom, gyro_yaw_rad=0.), [], []
+
+        def snapshot():
+            asked.append(1)
+            meters = readings[len(asked) - 1] if len(asked) <= len(readings) else then
+            return {'sources': [{'key': key, 'status': 'fresh', 'age_ms': 1, 'value': value} for key, value in (
+                ('odom', dict(sample)), ('imu', dict(sample)), ('range_front', {'kind': 'distance', 'meters': meters}))]}
+
+        def velocity(owner, linear, angular):
+            orders.append((len(asked), linear, angular))
+            sample.update(x_m=sample['x_m'] + linear * .5, gyro_yaw_rad=sample['gyro_yaw_rad'] + angular * .5)
+        self.control.snapshot.side_effect, self.control.mission_velocity.side_effect = snapshot, velocity
+        return orders
+
+    async def test_once_stopped_it_needs_a_steady_clear_front_to_go_on(self):
+        # 24/12: lecturas de esa noche. Con la de 37 cm volvía a arrancar y el usuario lo frenó con el bumper; el haz
+        # además salta al fondo (62 cm) con el objeto ahí. Con la maceta a 42 cm tiene que seguir
+        orders = self.front([.41, .41, .34, .37, .36, .36, .62, .62, .38, .37], .42)
+        self.mission.update('NAVEGANDO', 'Volviendo al inicio: 20 cm en recto.')
+        with patch('collection_mission.OBSTACLE_CLEAR_S', .2):
+            await self.mission.drive_step('mision', 'recto', 200.)
+        self.assertEqual([k for k, linear, _ in orders if linear and k < 14], [2])   # 4 consultas libres seguidas = 0,2 s
+        self.assertGreater(orders[-1][1], 0.)
+        self.assertEqual([event['message'] for event in self.mission.events][-2:], [
+            'Obstáculo adelante a 34 cm: esperando que se despeje.',
+            'Frente despejado, sigue. Volviendo al inicio: 20 cm en recto.'])
+
+    async def test_turning_on_the_spot_waits_only_for_what_the_base_would_touch(self):
+        from collection_mission import Blocked
+        orders = self.front([], .26)   # 24/12: 26-33 cm en un giro de esa noche; la punta no llega
+        await self.mission.drive_step('mision', 'giro', 30.)
+        self.assertTrue(all(angular for _, _, angular in orders))
+        orders = self.front([], .12)
+        with patch('collection_mission.OBSTACLE_WAIT_S', .1), self.assertRaisesRegex(Blocked, 'a 12 cm'):
+            await self.mission.drive_step('mision', 'giro', 30.)
+        self.assertFalse(any(angular for _, _, angular in orders))
+
+    async def test_in_the_row_a_blocked_turn_is_tried_again(self):
+        from collection_mission import Blocked
+        self.front([], 1.)
+        self.mission.drive_step = AsyncMock(side_effect=[Blocked('Objeto adelante a 12 cm', (0., 0.)), None, None])
+        await self.mission.row_straight('mision', math.pi / 2, lambda odom: 300., 'Volviendo')
+        self.assertEqual([call.args[1] for call in self.mission.drive_step.call_args_list], ['giro', 'giro', 'recto'])
 
     async def test_a_blocked_base_explains_the_obstacle_ahead(self):
         self.mission.deadline = self.mission.run_until = float('inf')
