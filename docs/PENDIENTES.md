@@ -19,8 +19,7 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 8. Comparar antes y después con `auditoria/mediciones/medir.py`; los valores del 23/12, en su README.
 
 ## 1. Afirmar la Hilera y el Recolector
-0. **IMU sin datos** (24/12, desde que se prendió). Después, probar las piezas del 24/12: cierre vacío, limón chico, apagar y prender la visión, y un giro
-   contra un tope. Que el puente no prenda la visión al cerrarse (`bridge.py:249`).
+0. **Probar las piezas del 24/12** (ya en la Pi): cierre vacío, limón chico, apagar y prender la visión, y un giro contra un tope. Que el puente no prenda la visión al cerrarse (`bridge.py:249`).
 1. **Hilera de 3 árboles** (23/12, 20:58: 3 de 8; con 1 árbol anda):
    - **Maceta 2 no encontrada** (lidar a 222 cm): puede ser H30, alcanza con que esté 6 cm más lejos. Ver separación y posición reales.
    - **Limones que no se vieron al medir** después de un agarre vacío (árbol 1): ¿se cayeron o quedaron tapados? Mirar en el lugar.

@@ -507,5 +507,4 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   `physical_control.py` en el puente, `cinematica.py` en `~/scripts/20-brazo-coordinado/tools` y `detector_node.py` en `~/vision_estereo`. Mismo md5. Puente reiniciado, sin errores ni
   comandos al brazo. No cambió firmware ni paquetes de ROS: no se flasheó ni se compiló.
 - **Planificador en la Pi:** 658 → 45 ms por plan (mediana de 5), con los mismos planes.
-- **Visto al sincronizar:** la IMU no mandaba ningún mensaje 5 min después de prender (`imu=SIN_DATOS`; la alimenta la S3, no los 12 V): revisar antes de mover la base. Al reiniciar el
-  puente la visión puede quedar lanzada dos veces, porque el viejo la prende al cerrarse (`bridge.py:249`): pasó en 6 de 186 reinicios. No explica H44 (el 23/12 fue una sola vez).
+- **Visto al sincronizar:** la IMU, los ultrasonidos y el lidar no daban datos por la seta apretada (usuario): no es una falla. Al reiniciar el puente, la visión puede quedar lanzada dos veces, porque el viejo la prende al cerrarse (`bridge.py:249`): pasó en 6 de 186 reinicios. No explica H44 (el 23/12 fue una sola vez).

@@ -55,6 +55,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **Batería:** corta si sigue < 10,5 V 3 s o al instante < 9,9 V. Escala 0,959 en duda.
 
 ## Base (S3)
+- **Con la seta apretada, la IMU, los ultrasonidos y el lidar no dan datos** (`imu=SIN_DATOS`, `nan`): es normal (usuario, 24/12).
 - Cargado: `~/firmware/base_ros_20261222_usb`. Tracción y nodo de los EN: bien. `BATERIA_BAJA` a 10,5 V es solo aviso.
 - **Giros:** pide 90° y hace ~93 a la izquierda y ~88 a la derecha, por el sesgo del giróscopo (H41).
 - **Muda («datos vencidos», `BUMPERS_TOO_OLD`):** esperar 10 s; si no vuelve, **apretar la seta 10-15 s** (se reinicia sola) y seguir con «Brazo al
