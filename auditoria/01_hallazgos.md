@@ -8,6 +8,7 @@ No se cambió código, no se flasheó ni se reinició ninguna placa, y no se mov
 - **De dónde sale la evidencia:** lectura del código; pruebas y simulaciones en una copia local; y registros, grabaciones y estado
   de la Pi, consultados sin escribir nada en ella. El punto 3 de cada hallazgo dice cuál es su caso. "A confirmar" = el mecanismo
   está en el código, pero su efecto real es una deducción.
+- **Para repetirlo:** las simulaciones están en `auditoria/simulaciones/` y las mediciones de la Pi, en `auditoria/mediciones/`.
 - Repos: **[R]** `recolector_de_frutas` (`main`, 960addc) · **[P]** `pruebas-esp32` (`medir-ff-j3`, a8f4a20; el firmware
   es el mismo que en `main`) · **[V]** `vision_estereo` (`main`, f0086d1).
 - "Brazo" = `[P] 20-brazo-coordinado/`, el firmware que usa el robot. "Puente" = `[R] app/robot-bridge/`.
@@ -300,7 +301,9 @@ No se cambió código, no se flasheó ni se reinició ninguna placa, y no se mov
 5. **Consecuencias:** 2,3° de error por giro, que a 60 cm son 2,4 cm; se suma cuando los giros son para el mismo lado.
 6. **Gravedad:** P1.
 7. **Corrección:** en `ros_source.py`: con la base quieta más de 1,5 s según la odometría, promediar la velocidad de giro, guardarla
-   y restarla al integrar. Probada sobre esas grabaciones, la diferencia por giro queda en 0,02° como máximo. No alcanza con mirar
+   y restarla al integrar. Probada sobre esas grabaciones, se pudo medir antes en 39 de los 81 giros, y ahí difiere 0,02° como máximo
+   de usar el sesgo de toda la misión (en todo el historial, 270 de 451 y 0,14°). En los demás la grabación no tiene un rato quieto antes
+   del giro. El puente lo tendría si mide desde que arranca, pero eso no está probado. No alcanza con mirar
    «el segundo anterior» a cada giro: a veces la base todavía se mueve y el error llega a 8,8°. Más simple, pero peor: mandar `cal`
    al arrancar, con la base quieta; se pierde si la S3 se reinicia.
 8. **Prueba:** test con una IMU falsa de −0,5 °/s. En el robot: 4 giros de 90° a cada lado contra una marca en el piso, antes y después.
@@ -630,7 +633,8 @@ No se cambió código, no se flasheó ni se reinició ninguna placa, y no se mov
    calculado, igual con limón (19 casos) que sin él (6). Lo más probable es que empuje el limón al entrar (H55); mientras tanto,
    detectarlo antes (H54); (b) H44 y H45, y después acortar los escaneos; (c) revisar los
    ~5 s de espera que quedan después de que el brazo ya llegó al reposo. `REST_SPEED` a 0,5 tiene motivo (J2 se pegaba): no tocarlo.
-8. **Prueba:** la misma cuenta en 10 corridas: segundos por limón e intentos fallidos sobre el total.
+8. **Prueba:** la misma cuenta en 10 corridas (`auditoria/mediciones/medir.py`, `tiempos` y `pinza`): segundos por limón e intentos
+   fallidos sobre el total.
 9. **Dependencias:** H44, H45, H54, H55.
 
 ### H52 · P2 · Cambiar de pestaña durante una misión la cancela sin preguntar
@@ -684,8 +688,8 @@ No se cambió código, no se flasheó ni se reinició ninguna placa, y no se mov
    si la pinza empuja el limón hacia adelante.
 3. **Evidencia:** grabaciones del 23/12. En los dos reintentos sobre el mismo limón con la base quieta, la punta cerró a 1 y 4 mm del
    intento anterior: uno agarró y el otro volvió a cerrar vacío. La puntería no explica la falla: el brazo llega igual de bien
-   en los aciertos (H47). **Indicio:** en 2 de los 3 cierres vacíos en que la cámara siguió viendo el limón, este quedó 30 y 44 mm más
-   adelante de donde se lo midió; en los 11 con limón, nunca más de 15 mm. Son pocos casos.
+   en los aciertos (H47). **Indicio:** en 3 de los 6 cierres vacíos del 22 y 23/12 en que la cámara siguió viendo el limón, este quedó
+   entre 31 y 45 mm más adelante de donde se lo midió; en los 16 con limón, nunca más de 16 mm. Son pocos casos.
 4. **Escenario:** limón que cuelga suelto y cede cuando lo toca la pinza.
 5. **Consecuencias:** hasta 6 intentos iguales, de unos 49 s cada uno.
 6. **Gravedad:** P2.
