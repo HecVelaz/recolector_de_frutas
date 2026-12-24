@@ -245,6 +245,28 @@ class PhysicalControl:
         self.home_unverified = home_marker is not None and home_marker.exists()
         self.arm_motion = None
         self.using_duty = False
+        self.orphan_checked = False
+
+    def hold_orphan(self):
+        """24/12 (de la versión de Pablo): al arrancar el puente, si el brazo se mueve sin que nadie lo mande (el puente anterior
+        murió a mitad de un movimiento), que se quede donde está. Mira solo el primer estado válido; no toca un brazo suelto (el
+        «s» lo energizaría) ni si hay otro programa mandando. No retoma nada."""
+        if self.orphan_checked:
+            return False
+        if self.owner is not None:
+            self.orphan_checked = True
+            return False
+        evidence = self.snapshot()
+        arm = next((item for item in evidence.get('sources', []) if item['key'] == 'arm'), {})
+        joints = JOINT_STATES.search(evidence.get('arm_state') or '')
+        if arm.get('status') != 'fresh' or joints is None or not self.arm.exclusive():
+            return False
+        self.orphan_checked = True
+        if '0' in joints.groups() or not set('156') & set(joints.groups()):   # 0 suelta; 1, 5 y 6: en movimiento
+            return False
+        print(f'{time.strftime("%H:%M:%S")} el brazo se movía sin mando al arrancar: lo sostengo donde está', flush=True)
+        self.arm.send('s')
+        return True
 
     def arm_ready(self, state):
         return not self.home_unverified and bool(REFERENCED.search(state or ''))

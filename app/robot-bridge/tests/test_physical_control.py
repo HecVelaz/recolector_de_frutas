@@ -31,6 +31,32 @@ class PhysicalControlTest(unittest.IsolatedAsyncioTestCase):
         self.evidence['base_state'] = state
         self.base.feedback.return_value = (state, self.now)
 
+    def test_startup_holds_only_an_arm_that_moves_without_anyone_commanding(self):
+        cases = (('e=5,5,5', True), ('e=1,3,3', True), ('e=6,3,3', True), ('e=3,3,3', False), ('e=0,0,0', False),
+                 ('e=5,0,3', False))   # con una suelta no: el «s» la energizaría
+        for joints, holds in cases:
+            with self.subTest(joints):
+                self.arm.reset_mock()
+                self.evidence['arm_state'] = f'q=0,0,0;{joints};c=111;fc=000;pz=-1;mn=-1'
+                control = PhysicalControl(lambda: self.evidence, self.base, self.arm, clock=lambda: self.now)
+                self.assertEqual(control.hold_orphan(), holds)
+                self.assertEqual(self.arm.send.call_args_list, [unittest.mock.call('s')] if holds else [])
+                self.evidence['arm_state'] = 'q=0,0,0;e=5,5,5;c=111;fc=000;pz=-1;mn=-1'
+                self.assertFalse(control.hold_orphan())   # una sola vez, al arrancar
+                self.assertIsNone(control.owner)          # y nunca habilita el mando
+
+    def test_startup_waits_for_a_fresh_state_and_respects_another_controller(self):
+        self.evidence['arm_state'] = 'q=0,0,0;e=5,5,5;c=111;fc=000;pz=-1;mn=-1'
+        arm = next(s for s in self.evidence['sources'] if s['key'] == 'arm')
+        arm['status'] = 'stale'
+        self.assertFalse(self.control.hold_orphan())
+        arm['status'] = 'fresh'
+        self.arm.exclusive.return_value = False
+        self.assertFalse(self.control.hold_orphan())
+        self.arm.send.assert_not_called()
+        self.arm.exclusive.return_value = True
+        self.assertTrue(self.control.hold_orphan())
+
     async def test_manual_prepares_mobile_and_verifies_zero_before_enabling(self):
         output, request_arm = Mock(), Mock()
         self.base.new_session.return_value = BaseSession(

@@ -184,6 +184,7 @@ def create_app(source=None, data_dir=None, token=None, estado_url=None, control_
         while True:
             try:
                 physical_controller.tick()
+                physical_controller.hold_orphan()
             except Exception:
                 logging.exception('Se perdió el control físico')
                 try:

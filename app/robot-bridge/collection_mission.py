@@ -37,6 +37,11 @@ ARM_TRIES = 2           # 25/11: ídem si lo que falló es el brazo (un corte, l
 # agarrado: con 1,0 daba «se soltó») y hasta 4 s quieta en 0,4-0,5; vacía, <= 0,11 A. El pico del servo dura < 1,2 s y se mide ~8 s después. En el medio, sin
 # dato o fuera de escala (saltó a 15-25 A): None, decide la visión. Puede ser una rama: la visión verifica igual
 GRIP_YES_A, GRIP_NO_A, GRIP_MAX_A, GRIP_SAMPLES = 1., .2, 6., 10   # 10 lecturas: 1 s
+# 24/12 (de la versión de Pablo): también recién cerrada, para no tirar ni arrastrar en vacío (H54). Vacía: GRIP_RUN lecturas
+# nuevas < GRIP_NO_A y seguidas (a menos de GRIP_GAP_S). Mientras cierra, el servo da 2-3 A hasta ~1 s. En los 36 cierres
+# grabados el 22 y 23/12: las 10 vacías, entre 1,3 y 1,5 s, y ningún limón (el más flojo, 1,2 A). Con GRIP_RUN > GRIP_HELD_A
+# no espera más; si en GRIP_CLOSE_S no se define, sigue y decide el control de afuera del árbol
+GRIP_HELD_A, GRIP_RUN, GRIP_GAP_S, GRIP_CLOSE_S = 2., 4, .3, 1.3
 # 23/12, usuario: los chicos (<= SIZE_THRESHOLD_MM por visión) se sueltan en punta.DESPLEGAR (95; 8; 84), a 9 mm de donde los
 # marcó con el joystick y a 16 cm de la canasta de los grandes; ya es un punto del camino. Sin medida confiable: grande
 SIZE_MIN_VIEWS = 2      # imágenes con el largo medido para decir que es chico
@@ -135,6 +140,10 @@ ZONE_M, ZONE_DEG = .04, 5.
 # fantasma queda descartado y el brazo no va a buscarlo al aire
 EXPECTED_RADIUS_MM = 120.   # mientras actúa el brazo, el Móvil quieto a menos de esto de donde llegó
 REVERSE_M_S = .06            # al volver al cero desandando el camino y al reubicarse en el Recolector (atrás no hay sensores)
+# 24/12 (de la versión de Pablo): si en STALL_S no avanza ni esto en el sentido pedido, está trabado o patina; antes empujaba 24 s.
+# En 986 movimientos grabados del 1 al 23/12 lo peor fueron 3,2 s sin avanzar, en un giro
+STALL_S, STALL_M, STALL_RAD = 4., .005, math.radians(1.)
+STALLED = 'El Móvil no avanza como se le pidió: trabado, patinando o con las ruedas al revés'
 # Modo Recolector (23/11, pedido del usuario): si un limón no está en la zona buena, el Móvil se reubica para dejarlo a
 # STOP_RADIUS_MM y entre estos ángulos adelante de J1, con la orientación final libre y marcha atrás de hasta
 # MAX_REVERSE_MM (atrás no hay sensores)
@@ -245,7 +254,9 @@ VISION_ON_DEMAND = True    # interruptor general de la visión a pedido
 # frena el arranque hasta que termine
 VISION_STOP = ['bash', str(Path.home() / 'vision_estereo/scripts/parar_vision.sh')]
 VISION_START = ['bash', str(Path.home() / 'scripts/vision.sh')]
-VISION_ALIVE = 'camera_ros/lib/camera_ros/camera_node'   # mientras quede alguno, no se puede volver a arrancar
+# 24/12: también mientras trabaja parar_vision.sh: a los 5 s mata todo grupo de la visión, hasta uno recién lanzado
+VISION_ALIVE = r'^\S*bash \S*/parar_vision\.sh$|camera_ros/lib/camera_ros/camera_node'   # mientras quede alguno, no se puede volver a arrancar
+VISION_CHECK_S = 30.   # vision.sh lanza en segundo plano y siempre dice que sí: a los tantos s se mira si están las cámaras
 NO_LEMON_S = 4.        # con profundidad y ningún limón ubicado durante esto: no hay limones a la vista
 VISION_READY_S = 40.   # espera de un par estéreo nuevo (la visión recién prendida tarda ~15 s)   # brazo al reposo y regreso al cero, aunque se haya agotado el tiempo de la recolección
 FLOOR_Z, FLOOR_SCALE = 255., 1.   # 22/12: mm del piso = 255 + z (punta.ALT_A, ALT_B); antes 256 + 1,43·z
@@ -296,6 +307,7 @@ class CollectionMission:
         self.vision_demand_until = monotonic() + VISION_DEMAND_S   # al arrancar, la dejada por arrancar_pi.sh
         self.vision_hold = False
         self.vision_paused = None
+        self.vision_check_at = math.inf
         self._pool = None
 
     @property
@@ -1151,6 +1163,7 @@ class CollectionMission:
         start = math.dist(center, (odom['x_m'], odom['y_m']))
         last = math.atan2(odom['y_m'] - center[1], odom['x_m'] - center[0])
         done, limit, waiting = 0., monotonic() + 20. + 2 * sweep * radius / ARC_M_S, None
+        best, moved_at = 0., monotonic()
         while monotonic() < limit:
             snapshot = self.control.snapshot()
             odom = source_value(snapshot, 'odom')
@@ -1165,6 +1178,7 @@ class CollectionMission:
                 elif monotonic() - waiting >= OBSTACLE_WAIT_S:
                     raise Blocked('Objeto adelante en el arco', obstacle_point(odom, front))
                 limit += .05
+                moved_at = monotonic()
                 await asyncio.sleep(.05)
                 continue
             waiting = None
@@ -1173,6 +1187,10 @@ class CollectionMission:
             last = polar
             if done >= sweep:
                 break
+            if done > best + STALL_RAD:
+                best, moved_at = done, monotonic()
+            elif monotonic() - moved_at >= STALL_S:
+                raise RuntimeError(STALLED)
             want = start + (radius - start) * max(0., done) / sweep
             error = math.dist(center, (odom['x_m'], odom['y_m'])) - want   # > 0: lejos, cerrar el arco
             # rumbo: la tangente, inclinada hacia el radio buscado según el error (> 0: girar a la izquierda)
@@ -1205,12 +1223,20 @@ class CollectionMission:
         return {'vision_paused': bool(self.vision_paused)}
 
     def sync_vision(self):
-        """Pausa o reanuda la visión según el pedido de la app, la misión activa y vision_hold (solo si cambia)."""
+        """Pausa o reanuda la visión según el pedido de la app, la misión activa y vision_hold (solo si cambia). 24/12: si
+        VISION_CHECK_S después de prenderla no están las cámaras, no arrancó: la apaga y la vuelve a prender."""
         if not VISION_ON_DEMAND:
             return
-        paused = self.vision_hold or not (self.active or monotonic() < self.vision_demand_until)
+        now = monotonic()
+        paused = self.vision_hold or not (self.active or now < self.vision_demand_until)
+        if not paused and self.vision_paused is False and now >= self.vision_check_at:
+            self.vision_check_at = math.inf
+            if not vision_alive():
+                print(f'[visión: a los {VISION_CHECK_S:.0f} s no están las cámaras: la apago y la vuelvo a prender]', flush=True)
+                self.vision_paused = self.set_vision_paused(True)
+                return
         if paused != self.vision_paused and self.set_vision_paused(paused):
-            self.vision_paused = paused
+            self.vision_paused, self.vision_check_at = paused, now + VISION_CHECK_S
 
     def set_vision_paused(self, paused):
         """Apaga (parar_vision.sh, sin esperar) o prende (scripts/vision.sh) la visión entera, sin esperar. False si
@@ -1219,9 +1245,12 @@ class CollectionMission:
         if paused:
             subprocess.Popen(VISION_STOP, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
             return True
-        if subprocess.run(['pgrep', '-f', VISION_ALIVE], capture_output=True).returncode == 0 and self.vision_paused:
+        if self.vision_paused and vision_alive():
             return False   # se está apagando: esperar a que termine antes de lanzarla de nuevo
-        subprocess.run(VISION_START, capture_output=True, timeout=10)
+        try:
+            subprocess.run(VISION_START, capture_output=True, timeout=10)
+        except subprocess.TimeoutExpired:   # sin esto se moría la tarea que prende y apaga la visión
+            logging.warning('vision.sh no volvió en 10 s')
         return True
 
     @staticmethod
@@ -1308,8 +1337,8 @@ class CollectionMission:
 
     async def pick_here(self, owner, grasp, lemon, results):
         """Modo Recolector: cosechar `lemon` sin mover la base (brazo desde donde está). 1 si terminó en la canasta (con
-        LOST_GRIP en results si la pinza llegó vacía: se cuenta y se avisa). El chico (self.sizes), en su lugar. Con la corriente: vacía al salir del árbol, no
-        va a la canasta: abre y al reposo."""
+        LOST_GRIP en results si la pinza llegó vacía: se cuenta y se avisa). El chico (self.sizes), en su lugar. Con la corriente: vacía recién
+        cerrada («pinza» en run_task) o al salir del árbol, no va a la canasta: abre y al reposo."""
         s = arm_angles(self.control.snapshot().get('arm_state'))
         before = []
         if s[0] > IN_BASKET_Q1:   # en la canasta: primero de paso a DESPLEGAR
@@ -1326,6 +1355,7 @@ class CollectionMission:
         label = '' if length is None else f", {'grande' if length > SIZE_THRESHOLD_MM else 'chico'} de {length:.0f} mm"
         after = []
         try:
+            plan = with_closed_check(plan)
             out, drop = grip_checks(plan)
             if length is not None and length <= SIZE_THRESHOLD_MM:
                 plan, after = small_drop(plan, drop, grasp)
@@ -1372,6 +1402,23 @@ class CollectionMission:
         print(f"[pinza {when}: {'sin dato' if amps is None else f'{amps:.2f} A'}, "
               f"{ {True: 'agarró', False: 'vacía', None: 'dudoso'}[held]}]", flush=True)
         return held, amps
+
+    async def closed_empty(self, owner):
+        """24/12: recién cerrada la pinza, su corriente (A) si quedó vacía (constantes GRIP_*). None si tiene algo, si es
+        dudoso o si falta el dato: el agarre sigue y decide `grip` afuera del árbol."""
+        await self.settle(owner, .3)
+        run, last, until = [], -math.inf, monotonic() + GRIP_CLOSE_S
+        while monotonic() < until and (reading := grip_reading(self.control.snapshot())):
+            if reading[0] > last + .03:   # una lectura nueva: llegan cada 0,1 s
+                run = (run if reading[0] - last <= GRIP_GAP_S else [])[1 - GRIP_RUN:] + [reading[1]]
+                last = reading[0]
+                if len(run) == GRIP_RUN and (max(run) < GRIP_NO_A or min(run) > GRIP_HELD_A):
+                    break
+            self.cycle(owner)
+            await asyncio.sleep(.02)
+        empty = len(run) == GRIP_RUN and max(run) < GRIP_NO_A
+        print(f"[pinza al cerrar: {' '.join(f'{a:.2f}' for a in run) or 'sin dato'}: {'vacía' if empty else 'sigo'}]", flush=True)
+        return max(0., *run) if empty else None
 
     async def reposition(self, owner, navigation, original, target, to_basket, start=None,
                          stop_radius=STOP_RADIUS_MM, reach=None):
@@ -1519,6 +1566,7 @@ class CollectionMission:
         if not first:
             raise RuntimeError('Falta realimentación para el movimiento')
         limit, waiting = monotonic() + 24., None
+        best, moved_at = 0., monotonic()   # lo más que avanzó en el sentido pedido, y cuándo
         while monotonic() < limit:
             snapshot = self.control.snapshot()
             sample = source_value(snapshot, 'odom' if kind == 'recto' else 'imu')
@@ -1534,22 +1582,29 @@ class CollectionMission:
                 elif monotonic() - waiting >= OBSTACLE_WAIT_S:
                     raise Blocked(f'Objeto adelante{where}', obstacle_point(sample, front))
                 limit += .05
+                moved_at = monotonic()
                 await asyncio.sleep(.05)
                 continue
             waiting = None
             if kind == 'recto':   # value < 0: atrás (solo al desandar el camino), más despacio
-                measured = math.hypot(sample['x_m'] - first['x_m'], sample['y_m'] - first['y_m'])
+                # 24/12: con la distancia sola, irse para el otro lado contaba como avance
+                measured = math.copysign(1., value) * ((sample['x_m'] - first['x_m']) * math.cos(first['yaw_rad'])
+                                                       + (sample['y_m'] - first['y_m']) * math.sin(first['yaw_rad']))
                 remaining = abs(value) / 1000 - measured
                 if remaining <= 0:
                     break
                 top = .10 if value > 0 else REVERSE_M_S
                 self.cycle(owner, math.copysign(min(top, max(.03, remaining)), value))
             else:
-                measured = sample['gyro_yaw_rad'] - first['gyro_yaw_rad']
-                remaining = math.radians(abs(value)) - math.copysign(1., value) * measured
+                measured = math.copysign(1., value) * (sample['gyro_yaw_rad'] - first['gyro_yaw_rad'])
+                remaining = math.radians(abs(value)) - measured
                 if remaining <= 0:
                     break
                 self.cycle(owner, angular=math.copysign(min(.5, max(.12, 1.5 * remaining)), value))
+            if measured > best + (STALL_M if kind == 'recto' else STALL_RAD):
+                best, moved_at = measured, monotonic()
+            elif monotonic() - moved_at >= STALL_S:
+                raise RuntimeError(STALLED)
             await asyncio.sleep(.05)
         else:
             raise RuntimeError('El Móvil no completó el movimiento en el tiempo permitido')
@@ -1800,6 +1855,12 @@ class CollectionMission:
                 while monotonic() < until and not arm_firm(self.control.snapshot().get('arm_state')):
                     self.cycle(owner)
                     await asyncio.sleep(.05)
+                continue
+            if name == 'pinza':   # 24/12: recién cerrada; si quedó vacía, la abre y sale por donde entró (part)
+                amps = await self.closed_empty(owner)
+                if amps is not None:
+                    await self.run_task(owner, original, [('servo', 'pz a'), ('salir de frente', part)])
+                    raise ArmRejected(f'no agarró (pinza a {amps:.1f} A)')
                 continue
             if name == 'servo':
                 self.update('INTERVINIENDO', 'Ajustando la pinza' if part.startswith('pz') else 'Girando la muñeca')
@@ -2182,6 +2243,31 @@ def grip_amps(state):
     except (AttributeError, IndexError, ValueError):
         return None
     return amps if math.isfinite(amps) else None
+
+
+def grip_reading(snapshot):
+    """(cuándo llegó, A) de la corriente de la pinza, o None sin un /brazo/estado fresco que la traiga."""
+    arm = next((s for s in snapshot.get('sources') or [] if s['key'] == 'arm' and s['status'] == 'fresh'), None)
+    amps = grip_amps(snapshot.get('arm_state'))
+    return None if arm is None or amps is None or abs(amps) > GRIP_MAX_A else (monotonic() - arm['age_ms'] / 1000, amps)
+
+
+def with_closed_check(plan):
+    """24/12: el plan de punta con ('pinza', salida) después de cerrar; salida, los puntos de la entrada al revés, sin el de
+    ahora. Igual si el plan no es uno que se mide (grip_checks)."""
+    if grip_checks(plan)[0] == len(plan):
+        return plan
+    out = next(i for i, (name, _) in enumerate(plan) if name == 'salir de frente')
+    close = max(i for i, (name, part) in enumerate(plan[:out]) if name == 'servo' and part.startswith('pz'))
+    way = [q for name, part in plan[:close] if name in ('ir frente al limón', 'entrar de frente', 'subir al limón')
+           for q in (part[-1:] if name == 'ir frente al limón' else part)]
+    return plan[:close + 1] + [('pinza', way[-2::-1])] + plan[close + 1:]
+
+
+def vision_alive():
+    """Quedan cámaras, o parar_vision.sh todavía está apagando."""
+    import subprocess
+    return subprocess.run(['pgrep', '-f', VISION_ALIVE], capture_output=True).returncode == 0
 
 
 def grip_checks(plan):

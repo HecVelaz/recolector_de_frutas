@@ -7,7 +7,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, Mock, patch
 
 from fastapi import HTTPException
-from collection_mission import (grip_checks, FLOOR_SCALE, FLOOR_Z, RECOLECTOR_REACH_MM, RECOLECTOR_STOP_RADIUS_MM, REACH_MM, GRASP_RAISE_MM, ROW_SPACING_MM, LEMON_STOP_MM, STOP_RADIUS_MM, REVERSE_M_S, CollectionMission, home_steps,
+from collection_mission import (grip_checks, with_closed_check, FLOOR_SCALE, FLOOR_Z, RECOLECTOR_REACH_MM, RECOLECTOR_STOP_RADIUS_MM, REACH_MM, GRASP_RAISE_MM, ROW_SPACING_MM, LEMON_STOP_MM, STOP_RADIUS_MM, REVERSE_M_S, CollectionMission, home_steps,
                                 make_lemon_origin, stopped_near)
 import collection_mission as _mission
 AROUND_DEFAULT = (_mission.AROUND_STOP_RADIUS_MM, _mission.AROUND_REACH_MM)   # antes de los patch de setUp
@@ -1156,6 +1156,27 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
             self.mission.sync_vision()      # t=31: venció el pedido (30 s) -> se apaga
         self.assertEqual(calls, [True, False, True])
 
+    @patch('collection_mission.VISION_ON_DEMAND', True)
+    def test_a_vision_that_did_not_start_is_launched_again(self):
+        # 24/12: vision.sh lanza en segundo plano y siempre dice que sí. Vuelve a prenderla recién cuando terminó de apagarse
+        now, alive, ran = [0.], [False], []
+
+        def run(command, **_):
+            if command[0] == 'pgrep':
+                return Mock(returncode=0 if alive[0] else 1)
+            ran.append('prende')
+            raise _mission.sys.modules['subprocess'].TimeoutExpired(command, 10)   # tampoco corta la tarea
+        self.mission.vision_demand_until = math.inf
+        with (patch('subprocess.run', side_effect=run), patch('collection_mission.monotonic', side_effect=lambda: now[0]),
+              patch('subprocess.Popen', side_effect=lambda *_, **__: ran.append('apaga'))):
+            for now[0], alive[0], expected in ((0., False, ['prende']), (29., False, ['prende']),
+                                               (31., False, ['prende', 'apaga']), (32., True, ['prende', 'apaga']),
+                                               (36., False, ['prende', 'apaga', 'prende']),
+                                               (70., True, ['prende', 'apaga', 'prende']),
+                                               (200., False, ['prende', 'apaga', 'prende'])):
+                self.mission.sync_vision()
+                self.assertEqual(ran, expected, now[0])
+
     async def test_a_lemon_too_high_says_so_instead_of_asking_to_move(self):
         # Limón a ~68 cm del piso (z 425): ninguna parada tiene plan; acercarse no sirve
         self.navigation.planear.return_value = [('recto', 80.)]
@@ -1251,7 +1272,7 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
 
         def velocity(owner, linear, angular):
             speeds.append(linear)
-            sample['x_m'] += .05
+            sample['x_m'] += math.copysign(.05, linear)
 
         self.control.mission_velocity.side_effect = velocity
         await self.mission.drive_step('mision', 'recto', -200.)
@@ -1260,6 +1281,40 @@ class CollectionMissionTest(unittest.IsolatedAsyncioTestCase):
         sample['x_m'] = 0.
         await self.mission.drive_step('mision', 'recto', 300.)
         self.assertEqual(speeds[0], .10)
+
+    async def test_the_base_stops_if_it_does_not_move_as_asked(self):
+        # 24/12: yendo al revés daba el avance por bueno (distancia sin signo) y trabada empujaba 24 s
+        self.mission.deadline = self.mission.run_until = float('inf')
+        self.mission.settle = AsyncMock()
+        for kind, value, step in (('recto', 300., 0.), ('recto', 300., -.05), ('recto', -200., .05),
+                                  ('giro', 45., 0.), ('giro', -45., .05), ('arco', 30., 0.)):
+            sample = dict(self.odom, gyro_yaw_rad=0.)
+
+            def velocity(owner, linear, angular):
+                sample['x_m'] += step
+                sample['gyro_yaw_rad'] += step
+            self.control.mission_velocity.side_effect = velocity
+            self.control.snapshot.side_effect = lambda: {'sources': [
+                {'key': key, 'status': 'fresh', 'age_ms': 1, 'value': dict(sample)} for key in ('odom', 'imu')]}
+            with self.subTest(kind=kind, value=value, step=step), patch('collection_mission.STALL_S', .2), \
+                    self.assertRaisesRegex(RuntimeError, 'no avanza'):
+                if kind == 'arco':
+                    await self.mission.drive_arc('mision', (0., 1.), math.radians(value), 1.)
+                else:
+                    await self.mission.drive_step('mision', kind, value)
+
+    async def test_waiting_for_an_obstacle_is_not_being_stuck(self):
+        self.mission.deadline = self.mission.run_until = float('inf')
+        self.mission.settle, self.mission.avoid = AsyncMock(), True
+        sample = dict(self.odom)
+        self.control.snapshot.side_effect = lambda: {'sources': [{'key': 'odom', 'status': 'fresh', 'age_ms': 1,
+                                                                  'value': dict(sample)}]}
+        self.control.mission_velocity.side_effect = lambda owner, linear, angular: sample.update(
+            x_m=sample['x_m'] + (.05 if linear else 0.))
+        with patch('collection_mission.STALL_S', .15), \
+                patch('collection_mission.front_blocked', side_effect=[True] * 8 + [False] * 20):
+            await self.mission.drive_step('mision', 'recto', 200.)
+        self.assertGreaterEqual(sample['x_m'], .2)
 
     async def test_a_blocked_base_explains_the_obstacle_ahead(self):
         self.mission.deadline = self.mission.run_until = float('inf')
@@ -1583,6 +1638,66 @@ class GraspTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual((picked, rests, sent[-1]), (0, 1, 'pz a'))
         self.assertTrue(result.startswith('falló: no agarró'), result)
         self.assertNotIn('mv 90.00 8.00 84.00', sent)
+
+    async def closing(self, readings):
+        """24/12: closed_empty con lecturas (s desde que el servo avisó, A), en tiempo simulado: (resultado, cuándo decidió)."""
+        now = [100.7]   # run_task ya esperó 0,4 s y closed_empty 0,3 (settle, simulado)
+
+        def state():
+            at, amps = max(r for r in readings if r[0] <= now[0] - 100. + 1e-6)
+            return {'arm_state': f'q=3,5,63;e=3,3,3;pz=1200;ia={amps:.2f}', 'sources': [
+                {'key': 'arm', 'status': 'fresh', 'age_ms': round((now[0] - 100. - at) * 1000), 'value': ''}]}
+
+        async def nap(seconds):
+            now[0] += seconds
+        self.control.snapshot.side_effect = state
+        with patch('collection_mission.monotonic', side_effect=lambda: now[0]), patch('asyncio.sleep', new=nap):
+            return await self.mission.closed_empty('o'), now[0] - 100.
+
+    async def test_a_recorded_close_tells_an_empty_gripper_from_a_lemon(self):
+        every = lambda amps: [(.1 * k, a) for k, a in enumerate(amps)]
+        # de la Pi: vacía 22/12 21:21:00 y 22:30:05; con limón 23/12 19:07:34
+        for amps in ([0., 2.3, 2.7, 2.5, 2.5, 2.4, 2.2, 2., 2.2, .7, .5, .4] + [0.] * 12,
+                     [0., 2.9, 2.5, 2.5, 2.6, 2.3, 2.4, 1., .4, .4] + [-.05] * 12):
+            empty, at = await self.closing(every(amps))
+            self.assertIsNotNone(empty)
+            self.assertLess(at, 1.6)
+        held, at = await self.closing(every([-.1, 1.8, 2.2, 2.2, 2.3, 2.2, 2.1, 2., 3.1, 3.2, 3., 3., 3.1] + [3.] * 12))
+        self.assertIsNone(held)
+        self.assertLess(at, 1.3)
+        self.assertIsNone((await self.closing(every([2.3] * 8 + [.45] * 20)))[0])   # un chico con un bajón: sigue
+
+    async def test_readings_on_both_sides_of_a_cut_do_not_add_up(self):
+        # revisión que pasó Mathias: 4 lecturas con un hueco de 0,54 s en el medio valían como seguidas
+        self.assertIsNone((await self.closing([(0., 2.), (.75, 0.), (.85, 0.), (1.39, 0.), (1.49, 0.)]))[0])
+        self.assertIsNotNone((await self.closing([(0., 2.), (.75, 0.), (.85, 0.), (.95, 0.), (1.05, 0.)]))[0])
+
+    async def test_an_empty_close_leaves_the_tree_the_way_it_came(self):
+        self.original.CON_CARGA = ('salir de frente',)
+        self.original.DE_PASO = {name: (True, True) for name in ('entrar de frente', 'subir al limón', 'tirar', 'salir de frente')}
+        plan = with_closed_check([
+            ('servo', 'pz a'), ('ir frente al limón', [(5, 20, 70), (20, 25, 75)]), ('entrar de frente', [(20, 28, 66), (20, 30, 60)]),
+            ('subir al limón', [(20, 31, 58)]), ('servo', 'pz 1200'), ('tirar', [(20, 29, 62)]), ('servo', 'mn 300'),
+            ('salir de frente', [(20, 25, 70)]), ('servo', 'mn 0'), ('a la canasta', [(90, 8, 84)]), ('servo', 'pz a')])
+        self.assertEqual(plan[5], ('pinza', [(20, 30, 60), (20, 28, 66), (20, 25, 75)]))
+        self.assertEqual([plan[k - 1][0] for k in grip_checks(plan)], ['servo', 'a la canasta'])
+        self.mission.closed_empty = AsyncMock(return_value=.04)
+        with self.assertRaisesRegex(ArmRejected, r'no agarró \(pinza a 0\.0 A\)'):
+            await self.mission.run_task('o', self.original, plan)
+        sent = self.control.arm.sent
+        self.assertEqual(sent[sent.index('pz 1200') + 1:], ['pz a', 'vel 0.5 4 0.5', 'mvp 20.00 30.00 60.00',
+                                                            'mvp 20.00 28.00 66.00', 'mvp 20.00 25.00 75.00', 'vel 1 4 0.5'])
+        sent.clear()
+        self.mission.closed_empty = AsyncMock(return_value=None)
+        await self.mission.run_task('o', self.original, plan)
+        self.assertEqual(sent[sent.index('pz 1200') + 1], 'mvp 20.00 29.00 62.00')   # con algo: tira, como siempre
+
+    async def test_an_empty_close_is_retried_like_any_other_missed_grasp(self):
+        self.mission.closed_empty = AsyncMock(return_value=.04)
+        picked, result, sent, rests = await self.pick_with_current()
+        self.assertEqual((picked, rests, sent[-1]), (0, 1, 'pz a'))
+        self.assertTrue(result.startswith(_mission.NO_GRIP), result)
+        self.assertNotIn('mvp 20.00 28.00 62.00', sent)
 
     async def test_a_held_or_doubtful_lemon_goes_to_the_basket(self):
         # 0,2-1,0 A, sin dato o fuera de escala: decide la visión. 0,71: el chico del 23/12, agarrado
