@@ -60,6 +60,8 @@ terceros quedan fuera de git (`.gitignore`).
   EncoderPCNT, HCSR04, MPU9250, UP501). `firmware/brazo/` y `firmware/base/`: un proyecto PlatformIO por placa.
 - `ros2_ws/src/brazo_ik/`: nodo de cinemática inversa; `ros2_ws/src/mision/`: FSM de la demo y TF cámara → brazo. `ros2_ws/src/simulacion/`: Gazebo Harmonic (hilera + robot). `vision/entrenamiento_limon/`: cuaderno de Colab del
   detector. `graphify-out/`: grafo del repo (local, fuera de git).
+- `auditoria/` (23/12): auditoría técnica. `01_hallazgos.md` (57 hallazgos con su corrección, y plan de mejora), `simulaciones/` y
+  `mediciones/` (cada una con README).
 - `app/` (traída el 20/11 de la carpeta de Mathias, hecha con Codex): `android-app/` = app **Arturito** (Kotlin +
   Compose, tablet Xiaomi Pad 5; telemetría, mapa y geocerca, mando manual, visión, recolección) y `robot-bridge/` =
   puente FastAPI de la Pi (puerto 8001, `API_V1.md`) entre la app y ROS 2. `.codex-build/` (local, fuera de git):

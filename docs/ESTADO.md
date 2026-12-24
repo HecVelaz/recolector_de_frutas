@@ -3,11 +3,20 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 ## Avance
 - **El Recolector cosecha con el brazo nuevo:** 23/12, 5 de 5 en la canasta (55-59 cm de J1, 37-50 de alto).
 - **Hilera andando en el robot** (23/12): con 1 árbol, 3 de 3 dos veces; la primera de 3 árboles, 3 de 8. **Rodear árbol: sin probar** con el brazo nuevo.
+- **Punto de partida para comparar** (23/12): 164 s por limón, 7 de 27 cierres vacíos y 4 misiones cortadas por la red. Se repite con `auditoria/mediciones/medir.py`.
 - **Chicos y grandes en canastas distintas**, según el tamaño que mide la visión; insiste hasta 6 veces con cada limón.
 - **Filtro A de la distancia falsa: en la Pi** (`f0086d1` de `vision_estereo`); sin saltos con el limón quieto. **Falta con hojas atrás** (ahí puede ganar el fondo).
-- **Corte al mover la base** (puente trabado al publicar `/cmd_vel`): se sacó `/cmd_vel` de la grabación; 3 misiones bien, faltan 1-2 para confirmarlo.
-- **Siguiente:** que la Hilera de 3 árboles no pierda la maceta 2 (`PENDIENTES.md`, sección 0).
+- **Corte al mover la base:** no volvió en las 34 misiones que siguieron a sacar `/cmd_vel` de la grabación.
+- **Auditoría técnica hecha, nada corregido todavía:** 57 hallazgos y plan en `auditoria/01_hallazgos.md` (los «H» de acá). Graves: H01, H02 (a confirmar) y H40.
+- **Siguiente:** H40 (falta el OK del usuario) y la maceta 2 de la Hilera (H30, corrección simulada). Orden en `PENDIENTES.md`, secciones 0 y 1.
 - **Riesgos:** falla B de la visión (el limón entero corrido ~7 cm, parece buena); falsos limones de YOLO; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
+
+## Cuidados hasta corregir la auditoría
+- **Si el puente se cae o se traba, el brazo termina el movimiento y «Detener» no responde: solo sirve la seta** (H01). El puente no se relanza solo (H03).
+- **Al soltar la seta, brazo despejado:** puede saltar 3-4° (H02, simulado).
+- **Rodear árbol con 1 parada: no usarlo**, puede dar la vuelta entera al árbol (H29).
+- **Durante una misión, no cambiar de pestaña en la app:** la cancela (H52). En la Pi, no correr `lanzar.sh`: reinicia las placas (H46).
+- **Usar una red propia:** desde otro ROS 2 del mismo wifi se pueden comandar los ESP32 (H40).
 
 ## Brazo (WROOM, `pruebas-esp32/20-brazo-coordinado`, env `ros`)
 - Cargado: `~/arturito-build/20261222_paralelogramo/firmware_ros_ff_j2.bin` (0x10000, 230400). **No flashear `firmware/brazo`** ni los anteriores
@@ -15,7 +24,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - Al cerrar el 23/12 (21:04): en reposo, con el cero, pinza abierta. En `pruebas-esp32`, rama `medir-ff-j3` (`probar_ff_j3.py`, sin correr).
 - **Reposo** (3; 5,7; 63,4). **Canasta grande** (125,6; 8; 84), **chica** (95; 8; 84). J1 3-108; hasta 157 solo plegado (J2 4-12, J3 ≥ 80): no conoce el mástil.
 - J2 3-47; J3 según la franja (`FRANJA_ARRIBA`: 86,5 con J2 en 8); alcance ≤ 70 cm; muñeca ≥ 7 cm sobre la tapa con J1 ≥ 53,5.
-- **Homing:** ~22 s. **Nunca con el brazo en la canasta**: antes, «Brazo al reposo».
+- **Homing:** ~22 s. **Nunca con el brazo en la canasta** (el puente no lo impide, H05): antes, «Brazo al reposo».
 - Control: P de posición + PI de velocidad (0,549 / 4,0) + prealimentación, 100 Hz. Topes 30 / 20 / 20 °/s.
 - Sacarlo sin la app: `python3 ~/scripts/brazo_al_reposo.py` (plan) y `--mover` (media velocidad).
 
@@ -45,6 +54,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 
 ## Base (S3)
 - Cargado: `~/firmware/base_ros_20261222_usb`. Tracción y nodo de los EN: bien. `BATERIA_BAJA` a 10,5 V es solo aviso.
+- **Giros:** pide 90° y hace ~93 a la izquierda y ~88 a la derecha, por el sesgo del giróscopo (H41).
 - **Muda («datos vencidos», `BUMPERS_TOO_OLD`):** esperar 10 s; si no vuelve, **apretar la seta 10-15 s** (se reinicia sola) y seguir con «Brazo al
   reposo» (el brazo conserva el cero). Último recurso, 12 V apagados: `esptool --chip esp32s3 --after watchdog-reset chip-id` y
   `~/scripts/agente_base.sh`. Anotar cuál funcionó.
@@ -62,7 +72,7 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 
 ## Visión (repo `HecVelaz/vision_estereo`)
 - **Calibración `calibracion_mastil_20261222b`.** Control: desnivel de la marca < 1 px. Tamaño: 69 y 52 mm contra 70,9 y 52,2 reales; al sol, sin probar. Repo de la Pi al día con GitHub.
-- 640×480, detector v4 ~3 img/s, profundidad 0,40-1,15 m. Apagar: `~/vision_estereo/scripts/parar_vision.sh`.
+- 640×480, detector v4 ~3 img/s (en los escaneos de la misión, 1,55; H45), profundidad 0,40-1,15 m. Apagar: `~/vision_estereo/scripts/parar_vision.sh`. Algunas corridas pierden imágenes (H44).
 - **ROS trabado al crear un nodo:** `fastdds shm clean` y borrar el `/dev/shm/fastrtps_port<N>` (sin `_el`) de 0 bytes. No cortar con KILL.
 - `ros2 topic echo` se cuelga: usar `rclpy` con `FASTDDS_BUILTIN_TRANSPORTS=UDPv4 ROS_AUTOMATIC_DISCOVERY_RANGE=LOCALHOST`.
 ## Pi 5

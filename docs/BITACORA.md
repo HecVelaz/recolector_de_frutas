@@ -465,3 +465,22 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   chica (el segundo, al 2.º intento); los otros dos, a 31 cm del piso, fuera de la zona. Marca de la pinza: 2,2 a 6,2 mm en las dos últimas corridas.
 - **Pruebas:** puente 209 OK (en la notebook); app 37 OK, compilada e instalada por adb. En la Pi, los cinco `.py` del puente son iguales al repo (md5). Respaldos `.antes_20261223_*`
   (`corriente`, `hilera50`, `angulo`, `tamano`, `canastas`, `tronco`, `insistir`). Sin revisión de Codex.
+
+### 23/12, noche — Auditoría técnica integral: 57 hallazgos, sin corregir nada todavía
+- **Qué se hizo:** revisión de los tres repos (firmware, brazo, visión, misiones, puente, app y pruebas) y, solo lectura, de las grabaciones, los registros y el estado de la
+  Pi. No cambió código, no se flasheó y no se movió el robot. Informe con índice y plan de mejora: `auditoria/01_hallazgos.md` (3 P0, 12 P1, 27 P2, 15 P3).
+- **Los P0:** el brazo termina el `mv` aunque el puente se caiga (H01); con la seta apretada, el sostén junta potencia y al soltarla el brazo puede saltar 3-4° (H02: simulado, a
+  confirmar en el robot); los ESP32 se pueden comandar desde otro ROS 2 del mismo wifi, porque el agente micro-ROS ignora `ROS_AUTOMATIC_DISCOVERY_RANGE` (H40).
+- **Medido en las grabaciones del 22 y 23/12:** 164 s por limón (11 cosechas, 18 limones de 29 vistos); 7 cierres vacíos de 27 (≤ 0,08 A; con limón, ≥ 1,35); en 81 giros, pide 90° y
+  hace 92,9 a la izquierda y 88,2 a la derecha, por el sesgo del giróscopo; YOLO, 1,55 imágenes/s en los escaneos, y el 54 % de las que tienen limón llega a posición 3D; 10 de
+  39 corridas de la visión pierden imágenes, sin causa encontrada. Planificador: 0,7 s por plan y 71 ms por inversa.
+- **Corte del puente al mover la base, resuelto:** 9 misiones cortadas entre el 22 y el 23/12, y ninguna en las 34 que siguieron a sacar `/cmd_vel` de la grabación (14:11).
+- **Simulado con el código real:** si la maceta está 6 cm más lejos de lo previsto, la Hilera no la encuentra y pierde el árbol (H30; coincide con la maceta 2 de las 20:58, sin
+  confirmar que haya sido eso). Rodear árbol con 1 parada puede dar la vuelta entera (H29). En 3 de los 6 cierres vacíos en que se siguió viendo el limón, quedó 31-45 mm más adelante (H55).
+- **Quedó en el repo, con README:** `auditoria/simulaciones/` (misiones y sostén del brazo) y `auditoria/mediciones/medir.py`, para comparar antes y después de cada corrección. Desde esa
+  carpeta y sin misión en curso: `ssh r2d2@100.116.96.71 'nice -n 19 python3 - tiempos 2026-12-24' < medir.py` (2 a 5 s).
+- **Pruebas** (en una copia): puente 209 OK, cobertura 74 %; `pio test` 21 / 18 / 8 (base, `firmware/brazo`, `20-brazo-coordinado`); `pio run -e ros` de base y brazo sin avisos;
+  `colcon test` 88; app 37; `yolo_ros` 17 OK, 1 salteada y 1 falla (flake8, 28 de estilo).
+- El `.venv` de `app/robot-bridge` es de Windows (vino con la carpeta de Mathias): en esta PC no sirve, usar uno aparte.
+- **Commits:** `abf95dc` (informe y simulaciones) y `5b78d80` (mediciones; corrige H41 y H55). Sin push: conviene cerrar H40 antes, porque el repo es público. Sin revisión de Codex.
+  Sin decidir: H42 (pausar si se corta la red), H08 (radio máximo) y H15 (marcha atrás).
