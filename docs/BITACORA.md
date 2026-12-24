@@ -528,3 +528,6 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
 - **Batería:** 11,6 → 11,3-11,4 V en 1 h 10; `/battery` da picos sueltos de +1 V cuando se mueve el Móvil.
 - **Commits:** `9f8d933` (freno) y `2b54af3` (espera de la S3), en la Pi desde la 01:21 y las 01:46, con respaldos `.antes_20261224_obstaculo` y `.antes_20261224_s3`. Puente **226 OK**, y las pruebas
   notan los 12 errores metidos a propósito. Sin revisión de Codex. Cierre a la tarde, sin la Pi: sin `/pi-sync` (solo le faltan documentos) ni `/verificar-robot`.
+- **Subido después del cierre, a pedido del usuario:** en este repo, los cuadernos de R2 (5/6 v1.4, 7 v1.2 y 8 v1.3 borrador; `5bc13b0`), las fotos del 21 y 22/12 (`5ec1281`) y el STL del brazo largo (`c4a9505`).
+  En `pruebas-esp32`, rama `medir-ff-j3` (sin pasar a `main`): marcas ArUco de 30 y 35 mm (`1c3d8bb`), fotos de ceros y finales de carrera y detector v4 (`8ba255d`, `4783196`). Quedan solo en la
+  notebook el video `20_20_24.mp4` y el respaldo de la WROOM del 01/12 (puede tener la clave del wifi).
