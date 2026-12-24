@@ -508,3 +508,23 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
   comandos al brazo. No cambió firmware ni paquetes de ROS: no se flasheó ni se compiló.
 - **Planificador en la Pi:** 658 → 45 ms por plan (mediana de 5), con los mismos planes.
 - **Visto al sincronizar:** la IMU, los ultrasonidos y el lidar no daban datos por la seta apretada (usuario): no es una falla. Al reiniciar el puente, la visión puede quedar lanzada dos veces, porque el viejo la prende al cerrarse (`bridge.py:249`): pasó en 6 de 186 reinicios. No explica H44 (el 23/12 fue una sola vez).
+
+### 24/12, 00:45 a 02:14 — Hilera completa de 3 árboles, freno corregido, espera de la S3 y bumpers
+- **Informe para compartir** (12 corridas, tiempo de cada acción, los 11 agarres, paso a paso): `INFORME_PRUEBAS_20261224.md`. Copia para Pablo en `~/Descargas`. Hay videos (usuario).
+- **Hilera de 3 árboles completa** (01:50:47): 4 de 5 vistos en 621 s con la vuelta, 155 s por limón; la del 23/12, 3 de 8 en 709 s. El quinto colgaba a 32 cm del piso.
+  Antes: 2 de 3 (1 árbol, cortada), 2 de 2 en 250 s (1 árbol) y 3 de 4 en 382 s (3 árboles, cortada en el 2).
+- **Pinza:** 11 cierres, ninguno vacío (22 y 23/12: 7 de 27); el control al cerrar no confundió ningún limón. Dudosos de 0,63 a 0,89 A que estaban agarrados; uno de
+  0,32 A antes de soltar (01:56:45), sin confirmar si cayó en la canasta. Marca de 0,8 a 7,4 mm, en `medir`.
+- **Tiempos:** 88 s por limón (9 con la secuencia completa); volver el brazo de la canasta al reposo, 24 s cada vez.
+- **El Móvil avanzó con algo adelante** (01:07:28; lo frenaron con el bumper): frenaba a < 35 cm, pero arrancaba con una sola lectura mayor, y al girar no miraba. Ahora pide
+  40 cm libres durante 1 s, espera hasta 10 s y, girando, frena a < 15 cm. En las 37 frenadas grabadas, 45 cm salteaba un limón. **Visto en el robot** (02:12:20): 34 cm, esperó 1,9 s y siguió.
+- **Cortes de la S3:** 00:58:39, 01:09:19, 01:16:23, 01:30:47 y 02:13:05; dos cortaron misiones, con el Móvil quieto. Paran todos los temas de golpe y vuelven a los ~2 s, desarmada. Cambiar
+  de puerto USB (01:01) no lo arregló y el kernel no registra nada: causa sin encontrar.
+- **La misión espera a la S3** hasta 10 s con el Móvil quieto (`BASE_LOST_S`), y la rearma cuando todos los datos son posteriores al silencio. Corta igual andando, en manual, con la
+  seta, por el brazo o si cambió la odometría. Ensayo con el control y la misión reales y placas de mentira en ROS: vuelve en ~5 s. **En el robot no se vio:** el corte de las 02:13 fue sin misión.
+- **Corte por supervisión** (01:49:00): más de 1,25 s sin latidos del celular en `Galaxy`; la Pi contestaba en 10 ms. Con un ping cada 0,25 s, ningún hueco en los 10 min siguientes. Sin causa.
+- **Bumpers:** derecho (02:10:33, girando a 29°/s: frenó en ~0,2 s) y adelante (02:12:50). Cualquiera corta la misión, también con el Móvil quieto y el brazo trabajando.
+  Después del derecho quedó torcido 16° y 4 intentos no arrancaron (lidar a 273 cm).
+- **Batería:** 11,6 → 11,3-11,4 V en 1 h 10; `/battery` da picos sueltos de +1 V cuando se mueve el Móvil.
+- **Commits:** `9f8d933` (freno) y `2b54af3` (espera de la S3), en la Pi desde la 01:21 y las 01:46, con respaldos `.antes_20261224_obstaculo` y `.antes_20261224_s3`. Puente **226 OK**, y las pruebas
+  notan los 12 errores metidos a propósito. Sin revisión de Codex. Cierre a la tarde, sin la Pi: sin `/pi-sync` (solo le faltan documentos) ni `/verificar-robot`.

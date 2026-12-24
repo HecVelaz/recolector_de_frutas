@@ -192,3 +192,8 @@ el Recolector y Recolección siguen como estaban.
 - **Insistir hasta agarrar** (usuario), con tope de 6 para no quedar trabado en una rama; las fallas del brazo siguen en 2, porque insistir no las arregla.
 - **Hilera a 50 cm y no a 32** (usuario): con 32-34 perdía más de un minuto acomodándose.
 - **El tiempo de supervisión no se alarga** ante los cortes de red: es lo que frena el robot si se pierde el celular. Se arregla la red.
+
+## 2026-12-24
+- **La misión espera a la S3 callada solo con el Móvil quieto** (usuario): hasta 10 s; con 2 s de silencio, volver y rearmar lleva ~5. Andando corta como antes. No arregla la causa.
+- **Para volver a arrancar pide 40 cm libres durante 1 s** (usuario): con 45 cm salteaba un limón de la Hilera del 23/12. Espera 10 s y no 5: alguien tardó 5,2 s en irse.
+- **Sin decidir:** que un bumper haga esperar en vez de cortar la misión. Contra: hoy el bumper también sirve para frenar todo a mano.

@@ -19,13 +19,13 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 8. Comparar antes y después con `auditoria/mediciones/medir.py`; los valores del 23/12, en su README.
 
 ## 1. Afirmar la Hilera y el Recolector
-0. **Probar las piezas del 24/12** (ya en la Pi): cierre vacío, limón chico, apagar y prender la visión, y un giro contra un tope. Que el puente no prenda la visión al cerrarse (`bridge.py:249`).
-1. **Hilera de 3 árboles** (23/12, 20:58: 3 de 8; con 1 árbol anda):
+0. **Ver en el robot** (ya en la Pi): espera de la S3 con una misión, cierre vacío, giro contra un tope, bumper izquierdo. Que el puente no prenda la visión al cerrarse (`bridge.py:249`).
+   **Decide el usuario:** que el bumper no corte la misión (quieto, el brazo termina; andando, espera 10 s). Contra: hoy sirve para frenar todo.
+1. **Hilera de 3 árboles** (24/12: 4 de 5 en 621 s; repetirla):
    - **Maceta 2 no encontrada** (lidar a 222 cm): puede ser H30, alcanza con que esté 6 cm más lejos. Ver separación y posición reales.
-   - **Limones que no se vieron al medir** después de un agarre vacío (árbol 1): ¿se cayeron o quedaron tapados? Mirar en el lugar.
-   - **Limón «sin medir»** (árbol 1): fue a la grande; ver por qué faltó el tamaño.
-   - Preguntar si el grande de las 20:24 (0,28 A antes de soltar) llegó a la canasta: define si ese valor es agarrado o perdido.
-   - Colgar los limones a 36-56 cm del piso (dos estaban a 31).
+   - **Limón «sin medir»** (23 y 24/12): fue a la grande; ver por qué faltó el tamaño.
+   - Mirar en el video si el limón de la 01:56:45 (0,32 A antes de soltar) cayó en la canasta: define si ese valor es agarrado.
+   - Colgar los limones a 36-56 cm del piso (24/12: uno a 32).
    - Medir el medio ancho de la pinza abierta y el error del tronco (`TRUNK_SIDE_MM`, `TRUNK_DEPTH_MM`).
    - Que las imágenes de ROS no salgan de la Pi (Fast DDS solo por loopback): hoy hay que reiniciar el puente al cambiar de red.
 2. **Filtro de altura en el Recolector estático** (36-56 cm, `zone_reason(..., height_only=True)`, hoy solo con `around`): propuesto el 23/12,
@@ -39,8 +39,7 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 7. Corrección del ajuste fino: **no se toca** (2 de 2 centrados el 23/12). No copiar el resultado de `fin`.
 8. `ia` saltó a 15-25 A con la pinza abierta justo antes de un corte de la S3 (23/12, 13:41): ver si se repite.
 9. **Rodear árbol** con el brazo nuevo, en el piso, con espacio y con 2 paradas o más (H29).
-10. **S3 muda:** anotar si volvió sola, con la seta o con `esptool` (firmware `base_ros_20261222_usb` sin confirmar).
-11. **J3 cerca de 98°:** mirar si el antebrazo o una biela hacen tope o se flexionan; si fuerzan, bajar el máximo de J3.
+10. **J3 cerca de 98°:** mirar si el antebrazo o una biela hacen tope o se flexionan; si fuerzan, bajar el máximo de J3.
 
 ## 2. Mediciones (las demás, en el plan de la auditoría, punto 3)
 1. **Batería:** tester en el bus de 12 V contra voltímetro y app → `BATTERY_SCALE` (hoy 0,959; contra el voltímetro daría 0,989).
@@ -51,12 +50,12 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 6. Chequeo rápido de las cámaras al empezar: `aruco_sesion.py foto` y comparar la marca (< 5 mm). Todavía no es un script.
 
 ## 3. Estabilidad del robot (0000v, 0000w)
-1. **Cortes de enlace de la S3** (19 en 3 h, varios con el brazo quieto): probar otro cable USB corto u otro puerto.
+1. **Cortes de enlace de la S3** (5 en 1 h 20 el 24/12): no es el puerto ni una desconexión USB. Buscar en el firmware o el agente (ping de 100 ms, 3 fallas).
 2. **Control del brazo:** confirmar J2 con la prealimentación nueva; medir la de J3 (`probar_ff_j3.py`). J2 se pasó 0,9-1,9° en 34°, sin
    explicar. Después de la demo: compensar el peso según la pose y velocidad propia para J1.
 3. Aviso en la app cuando la conexión con la Pi está lenta o en otra red.
 4. Visión caída sin aviso y corridas que pierden imágenes (H44). `vision.sh`: limpiar los puertos vacíos de `/dev/shm` (preguntar antes).
-5. HC-SR04 izquierdo: falló y volvió el 21/12, vigilar. Buzzer: probar cada bumper y la seta; por qué quedó sordo el 21/12.
+5. HC-SR04 izquierdo: falló y volvió el 21/12, vigilar. Buzzer: por qué quedó sordo el 21/12.
 6. Correa de J1. Lógica de los IBT-2 del brazo con buck propio (después de la demo).
 
 ## 4. Para la presentación
@@ -81,5 +80,5 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 - Manual: regenerar `manual.pdf` y subirlo a Drive; pies de foto a confirmar (0000y.11).
 - R1 Entrega 7: video y rodamientos (00). R2 Entrega 4 en Drive: PB2020MI y divisor (0). Tarea VA, si no se entregó (2b).
 - `potencia.html` (luz piloto, 18/12): confirmar que se republicó. Commitear de la Pi los CSV viejos del ajuste (0000w.7).
-- Push de los tres repos cuando el usuario lo pida: `/verificar-robot` y H40 antes. Avisar a Mathias de los cambios de la misión.
+- Pedirle a Pablo `arturito_auditoria_20261224.zip`. Avisar a Mathias de los cambios de la misión.
 - Preguntas a la cátedra: eje lineal de 1,2 m, GDL en R2, cajones, si exigen 4 bumpers (6, 9).
