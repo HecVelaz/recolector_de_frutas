@@ -10,7 +10,7 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
    (H07) y no hacer homing con el brazo en la canasta (H05).
 3. **Misiones:** pasar `auditoria/simulaciones/` a los tests (H53); después, maceta corrida (H30), sentido del regreso (H29), límite de 24 s
    (H33), planificadores (H35) y grabar el lidar (H32).
-4. **App y agarre:** no cortar al cambiar de pestaña (H52), «Inactivo» (H43), pinza vacía a los 2 s (H54), foto al cerrar (H55), falso limón
+4. **App y agarre:** no cortar al cambiar de pestaña (H52), «Inactivo» (H43), foto al cerrar (H55), falso limón
    cuando está solo (H31).
 5. **Giróscopo** sin el sesgo (H41) y, recién después, su rumbo en la odometría (H34).
 6. **Firmware, todo en una sesión** (12 V apagados y OK del usuario): brazo, H01, H02, H06, H09, H10, H22 y H26; base, H10 y H13.
@@ -19,6 +19,7 @@ paréntesis, no leerlo entero). Los «H» son de `auditoria/01_hallazgos.md`. Fe
 8. Comparar antes y después con `auditoria/mediciones/medir.py`; los valores del 23/12, en su README.
 
 ## 1. Afirmar la Hilera y el Recolector
+0. **Piezas del 24/12:** pasarlas a la Pi (los tres repos) y probar un cierre vacío, un limón chico, apagar y prender la visión, y un giro contra un tope.
 1. **Hilera de 3 árboles** (23/12, 20:58: 3 de 8; con 1 árbol anda):
    - **Maceta 2 no encontrada** (lidar a 222 cm): puede ser H30, alcanza con que esté 6 cm más lejos. Ver separación y posición reales.
    - **Limones que no se vieron al medir** después de un agarre vacío (árbol 1): ¿se cayeron o quedaron tapados? Mirar en el lugar.

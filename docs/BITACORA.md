@@ -484,3 +484,22 @@ Rama `zona-segura-brazo-nuevo`. Solo cálculo: no se movió el robot, no se toc�
 - El `.venv` de `app/robot-bridge` es de Windows (vino con la carpeta de Mathias): en esta PC no sirve, usar uno aparte.
 - **Commits:** `abf95dc` (informe y simulaciones) y `5b78d80` (mediciones; corrige H41 y H55). Sin push: conviene cerrar H40 antes, porque el repo es público. Sin revisión de Codex.
   Sin decidir: H42 (pausar si se corta la red), H08 (radio máximo) y H15 (marcha atrás).
+
+### 24/12 — Cinco piezas de la versión de Pablo, en la notebook (faltan la Pi y el robot)
+- **De dónde salen:** un zip de Pablo (hecho desde `9e846ea`) y la revisión de ese zip que pasó Mathias (contra `3037c9f`, que no está en nuestros repos). Ninguna de las dos
+  versiones tiene lo del 23/12: hay **tres versiones divergentes**. No se instaló el paquete; se pasaron piezas sueltas, ajustadas con las grabaciones de la Pi (solo lectura).
+- **Móvil:** `drive_step` y `drive_arc` cortan si en 4 s no avanza 5 mm o 1° en el sentido pedido. Antes empujaba 24 s y, yendo al revés, daba el avance por bueno. En los 986
+  movimientos grabados del 1 al 23/12 no habría cortado ninguno; el peor, 3,2 s sin avanzar, en un giro.
+- **Pinza vacía al cerrar (H54):** 4 lecturas seguidas < 0,2 A entre 0,7 y 2,0 s; la abre, sale por los puntos de la entrada y reintenta. En los 36 cierres grabados del 22 y
+  23/12: las 10 vacías, a 1,3-1,5 s, y ningún limón. Con limón espera 0,7 s más (mediana). Pablo usaba < 1 A y dejaba juntar lecturas separadas por un corte.
+- **Planificador** (`cinematica.py`): 48 planes completos iguales a los de antes, unas 7 veces más rápido en la notebook.
+- **Puente:** al arrancar, si el brazo se mueve sin mando, manda `s` una vez (`hold_orphan`). Con el puente real en un ROS aislado y una placa simulada, llega a los 5 s. El
+  puente sigue sin relanzarse solo (H03).
+- **Visión:** la imagen anotada se dibuja solo si alguien la mira (H45). A los 30 s de prenderla mira si están las cámaras y, si no, la apaga y la prende otra vez (de 471 arranques
+  grabados, 462 tardaron < 10 s). Falla propia corregida: si se volvía a prender mientras `parar_vision.sh` trabajaba, a los 5 s mataba también a la recién lanzada.
+- **Pruebas:** puente 218 OK (9 nuevas); `yolo_ros` 18 OK, 1 salteada y la falla de estilo de siempre (28); 11 simulaciones de la auditoría, iguales antes y después. Sin `/pi-sync`,
+  sin probar en el robot y sin revisión de Codex.
+- **Sin tomar:** tamaño por la caja de YOLO, corriente 2/1 A al llegar a la canasta, automático sin conexión, división en módulos, app 0.19.0 y firmware `ros_sesion` (al relanzar el
+  puente, el brazo queda bloqueado tanto tiempo como se había usado; arreglo: `hubo_ = false` en `armar()`).
+- **Commits:** `dd867cf` acá, `de79578` en `pruebas-esp32` (rama `medir-ff-j3`) y `16c8666` en `vision_estereo`. Sin push. Para Mathias y Pablo, `~/Descargas/arturito_23dic.bundle`: los
+  12 commits del 23/12, sin estas piezas; no subirlo a GitHub hasta cerrar H40.

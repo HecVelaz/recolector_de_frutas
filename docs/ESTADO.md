@@ -1,4 +1,4 @@
-# Estado actual (al 2026-12-23)
+# Estado actual (al 2026-12-24)
 Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación final **recalendarizada, fecha a confirmar** (16/12).
 ## Avance
 - **El Recolector cosecha con el brazo nuevo:** 23/12, 5 de 5 en la canasta (55-59 cm de J1, 37-50 de alto).
@@ -7,7 +7,9 @@ Foto del estado. Historia: `BITACORA.md`; plan: `PENDIENTES.md`; presentación f
 - **Chicos y grandes en canastas distintas**, según el tamaño que mide la visión; insiste hasta 6 veces con cada limón.
 - **Filtro A de la distancia falsa: en la Pi** (`f0086d1` de `vision_estereo`); sin saltos con el limón quieto. **Falta con hojas atrás** (ahí puede ganar el fondo).
 - **Corte al mover la base:** no volvió en las 34 misiones que siguieron a sacar `/cmd_vel` de la grabación.
-- **Auditoría técnica hecha, nada corregido todavía:** 57 hallazgos y plan en `auditoria/01_hallazgos.md` (los «H» de acá). Graves: H01, H02 (a confirmar) y H40.
+- **24/12, solo en la notebook:** el Móvil corta si no avanza en 4 s, pinza vacía detectada al cerrar (H54), planificador 7 veces más rápido, brazo sostenido al relanzar
+  el puente e imagen anotada a pedido (H45). **Falta pasarlo a la Pi y probarlo.** Pablo y Mathias trabajan sobre versiones sin lo del 23/12.
+- **Auditoría técnica hecha, casi todo sin corregir:** 57 hallazgos y plan en `auditoria/01_hallazgos.md` (los «H» de acá). Graves: H01, H02 (a confirmar) y H40.
 - **Siguiente:** H40 (falta el OK del usuario) y la maceta 2 de la Hilera (H30, corrección simulada). Orden en `PENDIENTES.md`, secciones 0 y 1.
 - **Riesgos:** falla B de la visión (el limón entero corrido ~7 cm, parece buena); falsos limones de YOLO; la S3 se queda muda (firmware nuevo, sin confirmar); soporte de las cámaras (se corrió dos veces); red; visión al sol sin probar.
 
